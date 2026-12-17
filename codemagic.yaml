@@ -1,0 +1,20 @@
+# Codemagic 个人免费账号配置：编译「未签名 IPA」
+# 用法：GitHub 私有仓库根目录放本文件，Codemagic 用 GitHub 账号登录选中该仓库，
+#       在 Applications 里进入该 app → 顶部 "Check for configuration" 扫描本文件即可识别工作流。
+# 免费额度：个人账号每月 250 分钟 Mac mini M2（2026-12-16 起从 500 下调）。
+# 签名不在这里做 —— 出包后下载到 Windows，用 Sideloadly / 爱思助手 + 免费 Apple ID 签名安装。
+
+workflows:
+  ios-unsigned-ipa:
+    name: 拾光记账 - 未签名 IPA
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: 赋予构建脚本执行权限
+        script: chmod +x build_unsigned.sh
+      - name: 构建 unsigned IPA
+        script: ./build_unsigned.sh
+    artifacts:
+      - build/*.ipa

@@ -1,0 +1,14 @@
+# 构建产物
+build/
+DerivedData/
+*.xcarchive
+*.ipa
+*.app
+
+# Xcode 用户状态
+xcuserdata/
+*.xcuserstate
+.DS_Store
+
+# Swift 编译缓存
+.build/
