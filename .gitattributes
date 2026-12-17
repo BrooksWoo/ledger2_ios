@@ -1,0 +1,5 @@
+# shell 脚本必须 LF，否则云端 Mac 执行报 "bad interpreter"
+*.sh text eol=lf
+codemagic.yaml text eol=lf
+*.swift text eol=lf
+*.pbxproj text eol=lf
