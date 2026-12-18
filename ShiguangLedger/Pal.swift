@@ -78,13 +78,26 @@ extension Color {
 
 // MARK: - 金额格式化（对照 Main.money / Main.fmt）
 
+/// 给数字字符串整数部分加千分符（如 1234567.89 -> 1,234,567.89），不依赖 locale
+private func groupDigits(_ s: String) -> String {
+    var out = ""
+    var cnt = 0
+    for ch in s.reversed() {
+        if ch == "." { out.insert(ch, at: out.startIndex); cnt = 0; continue }
+        if cnt == 3 { out.insert(",", at: out.startIndex); cnt = 0 }
+        out.insert(ch, at: out.startIndex)
+        cnt += 1
+    }
+    return out
+}
+
 func money(_ n: Double) -> String {
     let r = Int64(n.rounded())
-    return (r < 0 ? "-" : "") + "¥" + String(abs(r))
+    return (r < 0 ? "-" : "") + "¥" + groupDigits(String(abs(r)))
 }
 
 func fmt(_ n: Double) -> String {
-    return (n < 0 ? "-" : "") + "¥" + String(format: "%.2f", abs(n))
+    return (n < 0 ? "-" : "") + "¥" + groupDigits(String(format: "%.2f", abs(n)))
 }
 
 // MARK: - 日期工具

@@ -783,8 +783,9 @@ struct PieView: View {
                 }
                 Circle().fill(holeColor).frame(width: ir * 2, height: ir * 2)
                 VStack(spacing: 2) {
-                    Text("¥" + String(format: "%.2f", total))
+                    Text(fmt(total))
                         .font(.system(size: 15, weight: .bold)).foregroundColor(inkColor)
+                        .lineLimit(1).minimumScaleFactor(0.6)
                     Text("合计")
                         .font(.system(size: 11)).foregroundColor(subColor)
                 }
