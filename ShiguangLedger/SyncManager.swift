@@ -3,10 +3,33 @@ import Foundation
 // MARK: - 云同步（对照 Android SyncManager.java）
 // 离线优先 + 全量双向 LWW：
 // 推送本地 dirty 行（引用列换算成 uid）-> 服务端按 updated_at 新者胜合并 -> 拉回服务端全量应用
-// 后端：http://[REDACTED-HOST]:8083/ledger/api（nginx -> ledger2-api:8087，MySQL ledger2 库）
+// 后端地址不写死在代码里：由用户在「我的 → 云同步 → 服务器地址」自行配置，存本地 UserDefaults。
 
 final class SyncManager {
-    static let BASE = "http://[REDACTED-HOST]:8083/ledger/api"
+    // 后端根地址（默认空，必须用户配置；不再内置任何服务器地址）
+    private static let BASE_KEY = "serverBase"
+    static var BASE: String {
+        get {
+            let s = (ud.string(forKey: BASE_KEY) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            var v = s.hasSuffix("/") ? String(s.dropLast()) : s
+            // 兼容用户只填 host:port 或只填 host 的情况，自动补全 /ledger/api
+            if !v.isEmpty, !v.hasSuffix("/ledger/api") {
+                if !v.hasPrefix("http://") && !v.hasPrefix("https://") { v = "http://" + v }
+                v += "/ledger/api"
+            }
+            return v
+        }
+    }
+    /// 读取用户配置的原始地址（供设置页回显）
+    static func configuredBase() -> String { ud.string(forKey: BASE_KEY) ?? "" }
+    /// 保存服务器地址；传空即清除
+    static func setBase(_ s: String) {
+        let v = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if v.isEmpty { ud.removeObject(forKey: BASE_KEY) }
+        else { ud.set(v, forKey: BASE_KEY) }
+    }
+    /// 是否配置了服务器地址
+    static func hasBase() -> Bool { !BASE.isEmpty }
     static let TIMEOUT: TimeInterval = 30
 
     // 凭据存取（SharedPreferences("sync") -> UserDefaults suiteName "sync"）
@@ -21,6 +44,10 @@ final class SyncManager {
     // MARK: 认证
 
     static func login(_ user: String, _ pwd: String, register: Bool, cb: @escaping (Result) -> Void) {
+        guard !BASE.isEmpty else {
+            DispatchQueue.main.async { cb(Result(ok: false, msg: "请先在「我的 → 云同步」配置服务器地址")) }
+            return
+        }
         let body: [String: Any] = ["username": user, "password": pwd]
         post(BASE + (register ? "/register" : "/login"), body, token: nil) { ok, json, err in
             DispatchQueue.main.async {
@@ -60,12 +87,13 @@ final class SyncManager {
 
     /// 已登录才同步；静默，不弹提示（对照 auto）
     static func auto(after: (() -> Void)? = nil) {
-        guard loggedIn() else { return }
+        guard loggedIn(), hasBase() else { return }
         sync { _ in after?() }
     }
 
     /// 手动同步（设置页按钮）：回调带结果文案（对照 manual）
     static func manual(_ cb: @escaping (Result) -> Void) {
+        guard hasBase() else { cb(Result(ok: false, msg: "请先配置服务器地址")); return }
         guard loggedIn() else { cb(Result(ok: false, msg: "请先登录")); return }
         sync { r in DispatchQueue.main.async { cb(r) } }
     }

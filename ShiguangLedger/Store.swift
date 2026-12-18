@@ -31,6 +31,7 @@ final class Store: ObservableObject {
                 guard let i = args.firstIndex(of: key), i + 1 < args.count else { return nil }
                 return args[i + 1]
             }
+            if let b = arg("-ciBase"), !b.isEmpty { SyncManager.setBase(b) }
             if let u = arg("-ciUser"), let p = arg("-ciPwd"), !u.isEmpty, !p.isEmpty {
                 SyncManager.login(u, p, register: false) { [weak self] r in
                     if r.ok { self?.refresh() }
@@ -39,14 +40,10 @@ final class Store: ObservableObject {
             // 指定初始页：0=时光 1=统计
             if let pg = arg("-ciPage"), let n = Int(pg), n == 0 || n == 1 { page = n }
         } else {
-            // 已登录：静默同步；未登录且未主动登出过：用内置账号自动登录并拉取云端账本
-            // （用户主动点过「退出登录」后不再自动登录，尊重其选择）
-            if SyncManager.loggedIn() {
+            // 已登录且配置过服务器：静默同步。账号密码与服务器地址均由用户在设置页配置，
+            // 代码里不再内置任何账号或地址；未配置则完全离线使用。
+            if SyncManager.loggedIn() && SyncManager.hasBase() {
                 SyncManager.auto { [weak self] in self?.refresh() }
-            } else if !d.bool(forKey: "userDidLogout") {
-                SyncManager.login("shiguang", "[REDACTED-PASSWORD]", register: false) { [weak self] r in
-                    if r.ok { self?.refresh() }
-                }
             }
         }
     }

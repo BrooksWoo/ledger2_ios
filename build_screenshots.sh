@@ -13,9 +13,11 @@ OUT="$PROJ_DIR/build_shots"
 SYM="$OUT/symroot"
 DEVICE="iPhone 16"
 
-# CI 截图用的登录凭据（可通过 Codemagic 环境变量覆盖，避免明文进仓库）
-USER="${CI_SYNC_USER:-shiguang}"
-PWD="${CI_SYNC_PWD:-[REDACTED-PASSWORD]}"
+# CI 截图用的登录凭据与服务器地址：全部从环境变量读取，仓库不内置任何默认值
+# 在 Codemagic 的 Environment variables 里配置 CI_SYNC_USER / CI_SYNC_PWD / CI_SYNC_BASE
+USER="${CI_SYNC_USER:-}"
+PWD="${CI_SYNC_PWD:-}"
+BASE="${CI_SYNC_BASE:-}"
 
 echo "============================================================"
 echo "==> 界面截图构建 commit: $(git rev-parse HEAD 2>/dev/null || echo unknown)"
@@ -57,8 +59,14 @@ shoot() {
   local page="$1" name="$2"
   echo "==> 启动 App（page=$page）并等待同步..."
   xcrun simctl terminate booted "$BUNDLE" 2>/dev/null || true
+  # 无凭据时只截离线界面预览；有凭据时带上服务器地址一起登录同步
+  local extra=""
+  if [ -n "$USER" ] && [ -n "$PWD" ]; then
+    extra="-ciUser $USER -ciPwd $PWD"
+    if [ -n "$BASE" ]; then extra="$extra -ciBase $BASE"; fi
+  fi
   xcrun simctl launch booted "$BUNDLE" \
-    -ciSnapshot -ciUser "$USER" -ciPwd "$PWD" -ciPage "$page"
+    -ciSnapshot $extra -ciPage "$page"
   # 等登录+云端同步+UI渲染完成
   sleep 18
   xcrun simctl io booted screenshot "$OUT/$name.png"

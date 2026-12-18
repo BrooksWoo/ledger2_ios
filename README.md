@@ -24,7 +24,7 @@ ledger2_ios/
     │                                  #   BillsBook / BillsBookItem / Category / Accounts
     │                                  #   + uid / updated_at / deleted / dirty 同步列
     ├── SyncManager.swift              # 云同步：全量推 dirty -> 服务端 LWW -> 拉回全量应用
-    │                                  #   端点 http://[REDACTED-HOST]:8083/ledger/api（与 Android 一致）
+    │                                  #   后端地址由用户在「我的 → 云同步」自行配置，代码不内置
     ├── Store.swift                    # 全局状态 + @main 入口（账本切换/页面切换/主题/Toast）
     ├── Common.swift                   # 公共组件：胶囊/卡片/毛玻璃/轮选器/分享面板
     ├── RootView.swift                 # 底部导航（时光/统计 + 中央＋浮钮）+ 抽屉/Toast 挂载

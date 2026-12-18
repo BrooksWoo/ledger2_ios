@@ -24,7 +24,7 @@
 	<true/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<!-- 云同步后端为 http://[REDACTED-HOST]:8083，需允许明文 HTTP（对照 Android usesCleartextTraffic） -->
+		<!-- 云同步后端地址由用户在设置页自行配置，可能为明文 HTTP，故允许任意加载（对照 Android usesCleartextTraffic） -->
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>

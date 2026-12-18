@@ -24,6 +24,7 @@ struct MeView: View {
     @State var loggedIn = false
     @State var syncUser = ""
     @State var syncPwd = ""
+    @State var serverBase = ""     // 后端地址，用户自行配置，代码不内置
     @State var syncInfo = ""
     @State var syncing = false
     // 弹窗
@@ -454,6 +455,31 @@ struct MeView: View {
     var syncCard: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("云同步").font(.system(size: 13, weight: .bold)).foregroundColor(p.ink)
+            // 服务器地址：由用户自行填写并保存，App 不内置任何后端地址
+            TextField("服务器地址（如 http://你的域名:端口）", text: $serverBase)
+                .font(.system(size: 12)).autocapitalization(.none).disableAutocorrection(true)
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 12).fill(p.soft))
+                .padding(.top, 10)
+            HStack(spacing: 10) {
+                Button {
+                    Haptic.light(); saveServerBase()
+                } label: {
+                    Text(SyncManager.configuredBase().isEmpty ? "保存服务器地址" : "✔ 服务器地址已保存（点击更新）")
+                        .font(.system(size: 12, weight: .bold)).foregroundColor(store.curColor)
+                        .lineLimit(1)
+                }
+                if !SyncManager.configuredBase().isEmpty {
+                    Button {
+                        Haptic.light(); SyncManager.setBase(""); serverBase = ""
+                        store.showToast("服务器地址已清除")
+                    } label: {
+                        Text("清除").font(.system(size: 12)).foregroundColor(p.sub)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 6)
             if !loggedIn {
                 TextField("用户名", text: $syncUser)
                     .font(.system(size: 13)).autocapitalization(.none)
@@ -608,6 +634,7 @@ struct MeView: View {
         let db = Db.shared
         name = db.userName()
         loggedIn = SyncManager.loggedIn()
+        if serverBase.isEmpty { serverBase = SyncManager.configuredBase() }
         syncInfo = loggedIn
             ? "账号 \(SyncManager.username()) · 上次同步 \(syncWhen())" : ""
         let all = db.records(store.bookId)
@@ -646,9 +673,17 @@ struct MeView: View {
 
     // MARK: 操作
 
+    private func saveServerBase() {
+        let v = serverBase.trimmingCharacters(in: .whitespacesAndNewlines)
+        if v.isEmpty { store.showToast("请先填写服务器地址"); return }
+        SyncManager.setBase(v)
+        store.showToast("服务器地址已保存")
+    }
+
     private func auth(_ reg: Bool) {
         let u = syncUser.trimmingCharacters(in: .whitespaces)
         let pwd = syncPwd
+        if SyncManager.configuredBase().isEmpty { store.showToast("请先配置并保存服务器地址"); return }
         if u.isEmpty || pwd.isEmpty { store.showToast("请输入用户名和密码"); return }
         store.showToast(reg ? "注册中…" : "登录中…")
         SyncManager.login(u, pwd, register: reg) { r in
