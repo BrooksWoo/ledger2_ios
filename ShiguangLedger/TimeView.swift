@@ -87,17 +87,28 @@ struct TimeView: View {
         ZStack(alignment: .top) {
             HeaderGradient(store: store)
             VStack(alignment: .leading, spacing: 0) {
-                // 顶行：账本切换(左) / 日期(中,可点) / 设置(右) —— 去掉「时光轴」标题
-                HStack(spacing: 8) {
-                    Button {
-                        Haptic.light(); store.showDrawer = true
-                    } label: {
-                        Text("\(bookName) ▾")
-                            .font(.system(size: 13))
-                            .foregroundColor(.white)
-                            .whitePill(h: 14, v: 7)
+                // 顶行：账本切换(左) / 日期(正中,可点,永不换行) / 设置(右) —— 对照安卓 RelativeLayout：日期居中不挤压
+                ZStack {
+                    HStack(spacing: 0) {
+                        Button {
+                            Haptic.light(); store.showDrawer = true
+                        } label: {
+                            Text("\(bookName) ▾")
+                                .font(.system(size: 13))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                                .whitePill(h: 14, v: 7)
+                        }
+                        Spacer(minLength: 0)
+                        Button {
+                            Haptic.light(); store.showSettings = true
+                        } label: {
+                            Text("⚙")
+                                .font(.system(size: 18))
+                                .foregroundColor(.white)
+                                .whitePill(h: 12, v: 5)
+                        }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     Button {
                         Haptic.light()
                         if empty { store.showToast("当前账本还没有账单"); return }
@@ -108,22 +119,12 @@ struct TimeView: View {
                         Text(pillDateLabel)
                             .font(.system(size: 15, weight: .bold))
                             .foregroundColor(.white)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
-                    Button {
-                        Haptic.light(); store.showSettings = true
-                    } label: {
-                        Text("⚙")
-                            .font(.system(size: 18))
-                            .foregroundColor(.white)
-                            .whitePill(h: 12, v: 5)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                // 本年（主体）：收入 / 支出 / 结余
-                Text("本年收支")
-                    .font(.system(size: 11))
-                    .foregroundColor(Color.white.opacity(0.70))
-                    .padding(.top, 12)
+                .frame(height: 34)
+                // 本年（主体）：收入 / 支出 / 结余（对齐安卓：去掉多余标题，减少拥挤）
                 HStack(alignment: .top, spacing: 0) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("本年收入").font(.system(size: 11)).foregroundColor(Color.white.opacity(0.70))
@@ -141,7 +142,7 @@ struct TimeView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                .padding(.top, 2)
+                .padding(.top, 14)
                 // 本年 / 本月 淡虚线分隔
                 DashLine(color: Color.white.opacity(0.22))
                     .padding(.top, 10)
@@ -268,12 +269,14 @@ struct TimeView: View {
                 .foregroundColor(amtColor)
         }
 
+        // 左右两半各用 Spacer 撑满半屏宽（与日期标记行同款），避免空 Group 导致整行塌缩、中轴偏左
         return HStack(alignment: .center, spacing: 0) {
-            // 左半：收入
-            Group {
+            // 左半：收入（内容贴右）
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
                 if goLeft { content }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.leading, 4).padding(.trailing, 10)
             .padding(.vertical, 10)
             // 中轴：竖线撑满整行，与相邻行无缝接成一根连续中轴线（对齐安卓）
@@ -283,11 +286,12 @@ struct TimeView: View {
             }
             .frame(width: 34)
             .frame(maxHeight: .infinity)
-            // 右半：支出与转账
-            Group {
+            // 右半：支出与转账（内容贴左）
+            HStack(spacing: 0) {
                 if !goLeft { content }
+                Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.leading, 10).padding(.trailing, 4)
             .padding(.vertical, 10)
         }
