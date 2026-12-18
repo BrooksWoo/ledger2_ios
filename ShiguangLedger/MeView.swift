@@ -24,6 +24,12 @@ struct MeView: View {
     @State var loggedIn = false
     @State var syncInfo = ""
     @State var syncing = false
+    // 修改云端密码
+    @State var showChangePwd = false
+    @State var chgOld = ""
+    @State var chgNew = ""
+    @State var chgConfirm = ""
+    @State var chgBusy = false
     // 弹窗
     @State var shareItems: [Any]? = nil
     @State var showClearConfirm = false
@@ -73,6 +79,7 @@ struct MeView: View {
         .sheet(isPresented: Binding(get: { shareItems != nil }, set: { if !$0 { shareItems = nil } })) {
             if let items = shareItems { ShareSheet(items: items) }
         }
+        .sheet(isPresented: $showChangePwd) { changePwdSheet }
         .alert(isPresented: $showClearConfirm) {
             Alert(title: Text("清空所有数据"),
                   message: Text("确定清空所有账本、账单和预算？\n此操作不可恢复，建议先导出 CSV 备份。\n已登录云同步时云端数据也会一并清空。"),
@@ -490,11 +497,68 @@ struct MeView: View {
                 }
             }
             .padding(.top, 10)
+            // 修改密码入口
+            Button {
+                Haptic.light(); chgOld = ""; chgNew = ""; chgConfirm = ""; showChangePwd = true
+            } label: {
+                Text("修改密码")
+                    .font(.system(size: 12)).foregroundColor(store.curColor)
+            }
+            .padding(.top, 10)
             Text("离线优先：断网照常记账，联网后自动同步。同一账号多设备共用一份账本。")
                 .font(.system(size: 11)).foregroundColor(p.sub).padding(.top, 10)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardBg(p)
+    }
+
+    // MARK: 修改密码弹层
+    var changePwdSheet: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("修改密码").font(.system(size: 17, weight: .bold)).foregroundColor(p.ink)
+            Text("修改后其他设备的登录态会失效，需用新密码重新登录。")
+                .font(.system(size: 11)).foregroundColor(p.sub).padding(.top, 6)
+            SecureField("当前密码", text: $chgOld)
+                .font(.system(size: 14)).padding(12)
+                .background(RoundedRectangle(cornerRadius: 12).fill(p.soft)).padding(.top, 16)
+            SecureField("新密码（至少 6 位）", text: $chgNew)
+                .font(.system(size: 14)).padding(12)
+                .background(RoundedRectangle(cornerRadius: 12).fill(p.soft)).padding(.top, 10)
+            SecureField("确认新密码", text: $chgConfirm)
+                .font(.system(size: 14)).padding(12)
+                .background(RoundedRectangle(cornerRadius: 12).fill(p.soft)).padding(.top, 10)
+            HStack(spacing: 10) {
+                Button { Haptic.light(); showChangePwd = false } label: {
+                    Text("取消").font(.system(size: 13, weight: .bold)).foregroundColor(p.sub)
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .background(Capsule().fill(p.soft))
+                }
+                Button {
+                    Haptic.light(); doChangePwd()
+                } label: {
+                    Text(chgBusy ? "修改中…" : "确认修改")
+                        .font(.system(size: 13, weight: .bold)).foregroundColor(.white)
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .background(Capsule().fill(store.curColor))
+                }
+                .disabled(chgBusy)
+            }
+            .padding(.top, 18)
+        }
+        .padding(20)
+        .background(p.card)
+    }
+
+    private func doChangePwd() {
+        if chgOld.isEmpty { store.showToast("请输入当前密码"); return }
+        if chgNew.count < 6 { store.showToast("新密码至少 6 位"); return }
+        if chgNew != chgConfirm { store.showToast("两次输入的新密码不一致"); return }
+        chgBusy = true
+        SyncManager.changePwd(chgOld, chgNew) { r in
+            chgBusy = false
+            store.showToast(r.msg)
+            if r.ok { showChangePwd = false; chgOld = ""; chgNew = ""; chgConfirm = ""; reload() }
+        }
     }
 
     // MARK: 数据管理卡

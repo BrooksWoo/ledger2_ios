@@ -73,6 +73,25 @@ final class SyncManager {
         ud.removeObject(forKey: "lastSync")
     }
 
+    /// 修改云端账号密码：成功后服务端作废旧 token 并签发新 token，本地更新 token + 记住新密码
+    static func changePwd(_ oldPwd: String, _ newPwd: String, cb: @escaping (Result) -> Void) {
+        guard hasBase() else { DispatchQueue.main.async { cb(Result(ok: false, msg: "未配置服务器地址")) }; return }
+        let body: [String: Any] = ["username": username(), "old_password": oldPwd, "new_password": newPwd]
+        post(BASE + "/change-password", body, token: ud.string(forKey: "token")) { ok, json, err in
+            DispatchQueue.main.async {
+                if ok, let json = json, json["ok"] as? Bool == true,
+                   let data = json["data"] as? [String: Any], let token = data["token"] as? String {
+                    ud.set(token, forKey: "token")
+                    ud.set(newPwd, forKey: "password")
+                    cb(Result(ok: true, msg: "密码已修改"))
+                } else {
+                    let msg = (json?["msg"] as? String) ?? err ?? "修改失败"
+                    cb(Result(ok: false, msg: msg))
+                }
+            }
+        }
+    }
+
     /// 危险：清空云端数据（清空本地后调用，防止下次同步把云端拉回来）
     static func remoteWipe(_ cb: @escaping (Result) -> Void) {
         let token = ud.string(forKey: "token") ?? ""
