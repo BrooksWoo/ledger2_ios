@@ -249,7 +249,6 @@ struct EditValueSheet: View {
     @Environment(\.colorScheme) var cs
     var store: Store
     var acc: Acc
-    @State var initial: String
     @State var value = ""
     @State var showPickBook = false
     @State var refBookId: Int64
