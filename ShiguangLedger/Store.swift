@@ -20,7 +20,7 @@ final class Store: ObservableObject {
 
     private init() {
         let d = UserDefaults.standard
-        let v = d.int64(forKey: "bookId")
+        let v = Int64(d.integer(forKey: "bookId"))
         bookId = v == 0 ? 1 : v
         SyncManager.auto { [weak self] in
             self?.refresh()

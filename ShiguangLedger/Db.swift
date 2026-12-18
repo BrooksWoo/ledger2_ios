@@ -106,8 +106,16 @@ final class Db {
     static func now() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
     private func s(_ row: [Any?], _ i: Int) -> String { (row[i] as? String) ?? "" }
-    private func l(_ row: [Any?], _ i: Int) -> Int64 { (row[i] as? Int64) ?? ((row[i] as? Double)?.int64Value ?? 0) }
-    private func d(_ row: [Any?], _ i: Int) -> Double { (row[i] as? Double) ?? ((row[i] as? Int64)?.doubleValue ?? 0) }
+    private func l(_ row: [Any?], _ i: Int) -> Int64 {
+        if let v = row[i] as? Int64 { return v }
+        if let v = row[i] as? Double { return Int64(v) }
+        return 0
+    }
+    private func d(_ row: [Any?], _ i: Int) -> Double {
+        if let v = row[i] as? Double { return v }
+        if let v = row[i] as? Int64 { return Double(v) }
+        return 0
+    }
 
     // MARK: 建表（与 Android onCreate 完全一致）
 
