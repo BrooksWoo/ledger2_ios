@@ -142,6 +142,9 @@ struct TimeView: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 .padding(.top, 2)
+                // 本年 / 本月 淡虚线分隔
+                DashLine(color: Color.white.opacity(0.22))
+                    .padding(.top, 10)
                 // 本月（次要）：收入 / 支出 / 结余
                 HStack(alignment: .top, spacing: 0) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -160,7 +163,10 @@ struct TimeView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                .padding(.top, 10)
+                .padding(.top, 8)
+                // 本月 / 统计脚注 淡虚线分隔
+                DashLine(color: Color.white.opacity(0.22))
+                    .padding(.top, 10)
                 // 日均/笔数/月均
                 Text(statsTxt)
                     .font(.system(size: 11))
@@ -573,6 +579,27 @@ struct BottomRounded: Shape {
                              byRoundingCorners: [.bottomLeft, .bottomRight],
                              cornerRadii: CGSize(width: r, height: r))
         return Path(p.cgPath)
+    }
+}
+
+/// 淡虚线分隔（白色低透明度，4:4 点划线）
+struct DashLine: View {
+    var color: Color
+    var body: some View {
+        GeometryReader { g in
+            Path { path in
+                path.move(to: CGPoint(x: 0, y: 0.5))
+                var x: CGFloat = 0
+                while x < g.size.width {
+                    x += 4
+                    path.addLine(to: CGPoint(x: min(x, g.size.width), y: 0.5))
+                    x += 4
+                    path.move(to: CGPoint(x: min(x, g.size.width), y: 0.5))
+                }
+            }
+            .stroke(color, lineWidth: 1)
+        }
+        .frame(height: 1)
     }
 }
 
