@@ -36,12 +36,17 @@ struct StatView: View {
     @State var catNames: [String] = []
     @State var catVals: [Double] = []
     @State var catCols: [Color] = []
+    @State var catIds: [String] = []
     @State var catTotal = 0.0
     // 收支页：收入饼图
     @State var inNames: [String] = []
     @State var inVals: [Double] = []
     @State var inCols: [Color] = []
+    @State var inIds: [String] = []
     @State var inTotal = 0.0
+    // 收支页：点排行条查看该分类当期明细
+    @State var showCatDetail = false
+    @State var catDetailAgg: Agg? = nil
     // 收支页：当前周期对比卡
     @State var cmpLabel = ""
     @State var cmpIn = 0.0
@@ -79,6 +84,7 @@ struct StatView: View {
         .onChange(of: store.rev) { _ in reload() }
         .sheet(isPresented: $showPeriodPick) { periodPickSheet }
         .sheet(isPresented: $showAggDetail) { aggDetailSheet }
+        .sheet(isPresented: $showCatDetail) { catDetailSheet }
     }
 
     // MARK: 头部（s_header）
@@ -213,9 +219,9 @@ struct StatView: View {
     var flowBody: some View {
         VStack(alignment: .leading, spacing: 0) {
             compareCard.padding(.bottom, 12)
-            pieCard(title: "支出", names: catNames, vals: catVals, cols: catCols, total: catTotal)
+            pieCard(title: "支出", names: catNames, vals: catVals, cols: catCols, ids: catIds, kind: "expense", total: catTotal)
                 .padding(.bottom, 12)
-            pieCard(title: "收入", names: inNames, vals: inVals, cols: inCols, total: inTotal)
+            pieCard(title: "收入", names: inNames, vals: inVals, cols: inCols, ids: inIds, kind: "income", total: inTotal)
         }
     }
 
@@ -264,8 +270,8 @@ struct StatView: View {
         .padding(.top, 7)
     }
 
-    /// 单个饼图卡（图例 + 排行条），空数据给占位
-    func pieCard(title: String, names: [String], vals: [Double], cols: [Color], total: Double) -> some View {
+    /// 单个饼图卡（图例 + 排行条），空数据给占位。点排行条弹该分类当期明细
+    func pieCard(title: String, names: [String], vals: [Double], cols: [Color], ids: [String], kind: String, total: Double) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if names.isEmpty {
                 Text("本\(pdim == 0 ? "周" : pdim == 1 ? "月" : "年")暂无\(title)记录\n点上方 ‹ › 切换周期，或点「＋」记一笔")
@@ -305,6 +311,11 @@ struct StatView: View {
                                 .padding(.leading, 8)
                         }
                         .padding(.top, 4)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            Haptic.light()
+                            if ids.indices.contains(i) { openCatDetail(ids[i], names[i], kind) }
+                        }
                     }
                 }
                 .cardBg(p)
@@ -463,6 +474,56 @@ struct StatView: View {
         }
     }
 
+    /// 点收支排行条：筛出该分类在当前周期的全部账单（对照 Android showCatDetail）
+    func openCatDetail(_ catId: String, _ catName: String, _ kind: String) {
+        let key = curPeriodKey()
+        let hits = Db.shared.records(store.bookId).filter {
+            $0.type == kind && $0.catId == catId && periodKey($0.date) == key
+        }
+        guard !hits.isEmpty else { return }
+        let sum = hits.reduce(0) { $0 + $1.amount }
+        var g = Agg(key: key, label: catName + " · 本" + (pdim == 0 ? "周" : pdim == 1 ? "月" : "年") + " 共" + fmt(sum))
+        g.count = hits.count
+        g.recs = hits
+        catDetailAgg = g
+        showCatDetail = true
+    }
+
+    /// 分类明细弹窗：复用周期明细样式，长按单笔可编辑
+    var catDetailSheet: some View {
+        Group {
+            if let g = catDetailAgg {
+                VStack(spacing: 0) {
+                    HStack {
+                        Text("\(g.label) · \(g.count) 笔")
+                            .font(.system(size: 16, weight: .bold)).foregroundColor(p.ink)
+                        Spacer()
+                        Button { showCatDetail = false } label: {
+                            Text("✕").font(.system(size: 15)).foregroundColor(p.sub).padding(8)
+                        }
+                    }
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 0) {
+                            ForEach(Array(g.recs.enumerated()), id: \.element.id) { _, r in
+                                detailRow(r)
+                                if r.id != g.recs.last?.id {
+                                    Rectangle().fill(p.node.opacity(0.25)).frame(height: 0.5)
+                                        .padding(.horizontal, 10)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 420)
+                    .padding(.top, 8)
+                }
+                .padding(22)
+                .background(RoundedRectangle(cornerRadius: 22).fill(p.card))
+                .padding(.horizontal, 20)
+                .padding(.top, 60)
+            }
+        }
+    }
+
     func detailRow(_ r: Rec) -> some View {
         let inc = r.type == "income"
         let tf = r.type == "transfer"
@@ -495,6 +556,7 @@ struct StatView: View {
             if !tf {
                 Button {
                     showAggDetail = false
+                    showCatDetail = false
                     store.editing = r
                     store.showAdd = true
                 } label: { Label("编辑账单", systemImage: "pencil") }
@@ -606,12 +668,14 @@ struct StatView: View {
         cmpIn = pin; cmpOut = pout
 
         let incSorted = incMap.sorted { $0.value > $1.value }
+        inIds = incSorted.map { $0.key }
         inNames = incSorted.map { db.cat("income", $0.key).name }
         inVals = incSorted.map { $0.value }
         inCols = incSorted.map { Color(androidAA: db.cat("income", $0.key).color) }
         inTotal = inVals.reduce(0, +)
 
         let outSorted = outMap.sorted { $0.value > $1.value }
+        catIds = outSorted.map { $0.key }
         catNames = outSorted.map { db.cat("expense", $0.key).name }
         catVals = outSorted.map { $0.value }
         catCols = outSorted.map { Color(androidAA: db.cat("expense", $0.key).color) }
