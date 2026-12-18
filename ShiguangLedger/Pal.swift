@@ -18,7 +18,7 @@ struct Palette {
             sub2   = Color(hex: 0xFF6E7686)
             node   = Color(hex: 0xFF3A4150)
             income = Color(hex: 0xFFFF7368)   // 收入=红
-            expense= Color(hex: 0xFF3AD29A)   // 支出=绿
+            expense = Color(hex: 0xFF3AD29A)   // 支出=绿
         } else {
             bg     = Color(hex: 0xFFEEF1F6)
             card   = Color(hex: 0xFFFFFFFF)
@@ -29,7 +29,7 @@ struct Palette {
             sub2   = Color(hex: 0xFFB0B6C0)
             node   = Color(hex: 0xFFD8DCE5)
             income = Color(hex: 0xFFEF4E45)
-            expense= Color(hex: 0xFF12A87A)
+            expense = Color(hex: 0xFF12A87A)
         }
     }
 }
@@ -37,8 +37,8 @@ struct Palette {
 // MARK: - 账本主题色（对照 Db.THEME_C / THEME_C2 / THEME_N）
 
 enum Themes {
-    static let c  = [0xFF4A90E2, 0xFF7B68EE, 0xFF2FB37A, 0xFFF0645E, 0xFFF5A623, 0xFF455A64]
-    static let c2 = [0xFF6AA9F0, 0xFF9D8BF5, 0xFF5FD3A0, 0xFFF5908B, 0xFFF7C162, 0xFF6B808B]
+    static let c: [UInt32]  = [0xFF4A90E2, 0xFF7B68EE, 0xFF2FB37A, 0xFFF0645E, 0xFFF5A623, 0xFF455A64]
+    static let c2: [UInt32] = [0xFF6AA9F0, 0xFF9D8BF5, 0xFF5FD3A0, 0xFFF5908B, 0xFFF7C162, 0xFF6B808B]
     static let n  = ["天空蓝", "优雅紫", "清新绿", "活力红", "暖阳橙", "石墨灰"]
     static func color(_ i: Int) -> Color { Color(hex: c[i]) }
     static func color2(_ i: Int) -> Color { Color(hex: c2[i]) }

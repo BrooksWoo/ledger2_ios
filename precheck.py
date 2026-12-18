@@ -27,10 +27,16 @@ pat_ud_int64 = re.compile(r'UserDefaults[^\n]*\.int64\s*\(')
 pat_self_assign = re.compile(r'(?<![.\w])([A-Za-z_]\w*)\s*=\s*\1\s*$')
 # 4) if let 绑定非 Optional 数值构造（Double(..)/255 这类恒非Optional）
 pat_nonopt_bind = re.compile(r'if\s+let\s+\w+\s*=\s*(?:Double|Int|Float)\([^)]*\)\s*[/+*\-]')
+# 6) 赋值号空格不一致（Swift 要求 = 两侧空格一致，"x= y" 会编译失败）
+pat_bad_space = re.compile(r'[A-Za-z_]\w*(?:=)(?=\s)', re.UNICODE)
+# 7) Color(hex:) 参数必须是 0x 字面量或 UInt32(...)，Int 变量/下标需先转 UInt32
+pat_hexcall = re.compile(r'Color\(hex:\s*([^)]+)\)')
 # 5) 未定义的 C 宏（SQLite3 的 TRANSIENT/STATIC 不随 module 导入）
 sqlite_enums = {"SQLITE_OK","SQLITE_ROW","SQLITE_DONE","SQLITE_TEXT","SQLITE_INTEGER","SQLITE_FLOAT","SQLITE_NULL","SQLITE_BLOB"}
 pat_macro = re.compile(r'\b(SQLITE_[A-Z_]+)\b')
 all_text = "\n".join(open(f, encoding="utf-8").read() for f in files)
+# 收集显式标注为 [UInt32] 的数组变量（其下标访问可作为 Color(hex:) 参数）
+uint32_arrays = set(re.findall(r'\b(?:let|var)\s+(\w+)\s*:\s*\[UInt32\]', all_text))
 used_macros = set()
 for f in files:
     for m in pat_macro.finditer(open(f, encoding="utf-8").read()):
@@ -52,6 +58,21 @@ for f in files:
             add_error(f"{base}:{i} 自赋值 x = x: {code}")
         if pat_nonopt_bind.search(code):
             add_error(f"{base}:{i} if let 绑定非 Optional 数值: {code}")
+        # 赋值号空格：标识符紧贴 '=' 且 '=' 右侧有空格（排除 == >= <= != += 等）
+        for m in re.finditer(r'(?<![=!<>+\-*/])([A-Za-z_]\w*)(=)(\s)', code):
+            left = code[:m.start(2)]
+            rhs = code[m.end(2):m.end(2)+1]
+            if left and not left[-1].isspace() and rhs.isspace():
+                add_error(f"{base}:{i} 赋值号空格不一致: {code}")
+        # Color(hex:) 参数类型
+        for m in pat_hexcall.finditer(code):
+            arg = m.group(1).strip()
+            # 合法：0x 字面量、UInt32(...)、声明为 [UInt32] 数组的下标访问
+            arr_idx = re.match(r'(\w+)\s*\[', arg)
+            ok = (arg.startswith('0x') or arg.startswith('UInt32(')
+                  or (arr_idx and arr_idx.group(1) in uint32_arrays))
+            if not ok:
+                add_error(f"{base}:{i} Color(hex:) 参数非 UInt32（Int 下标/变量需 UInt32(...) 转换或数组标注 [UInt32]）: {code}")
 
 # ---------- iOS 15+ 专属 API（部署目标 14.0） ----------
 ios15 = {
