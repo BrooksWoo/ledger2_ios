@@ -199,7 +199,7 @@ struct WheelPicker: UIViewRepresentable {
             v.reloadAllComponents()
         }
         if index < items.count, v.selectedRow(inComponent: 0) != index {
-            v.select(index, inComponent: 0, animated: false)
+            v.selectRow(index, inComponent: 0, animated: false)
         }
     }
     final class Coord: NSObject, UIPickerViewDataSource, UIPickerViewDelegate {

@@ -154,9 +154,11 @@ struct BookDrawerView: View {
                 renameText = b.name
             } label: { Label("重命名账本", systemImage: "pencil") }
             if books.count > 1 {
-                Button(role: .destructive) {
+                Button {
                     delBook = b
-                } label: { Label("删除账本", systemImage: "trash") }
+                } label: {
+                    Label("删除账本", systemImage: "trash").foregroundColor(.red)
+                }
             }
         }
     }

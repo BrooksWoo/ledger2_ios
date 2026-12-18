@@ -170,9 +170,11 @@ struct AssetsView: View {
         }
         .padding(.top, 6)
         .contextMenu {
-            Button(role: .destructive) {
+            Button {
                 delRec = r
-            } label: { Label("删除转账", systemImage: "trash") }
+            } label: {
+                Label("删除转账", systemImage: "trash").foregroundColor(.red)
+            }
         }
     }
 

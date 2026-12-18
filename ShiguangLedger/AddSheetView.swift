@@ -101,10 +101,12 @@ struct AddSheetView: View {
                 // 工作区：左分类/转账面板(3) + 右键盘(7)，与 Android 权重一致
                 GeometryReader { g in
                     HStack(alignment: .top, spacing: 10) {
-                        if type == "transfer" {
-                            transferPanel
-                        } else {
-                            catList
+                        Group {
+                            if type == "transfer" {
+                                transferPanel
+                            } else {
+                                catList
+                            }
                         }
                         .frame(width: (g.size.width - 10) * 0.3)
                         keypad
