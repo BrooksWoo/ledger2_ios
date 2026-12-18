@@ -19,3 +19,17 @@ workflows:
         script: ./build_unsigned.sh
     artifacts:
       - build/*.ipa
+
+  ios-screenshots:
+    name: 拾光记账 - 模拟器界面截图（无需设备看效果）
+    max_build_duration: 40
+    instance_type: mac_mini_m2
+    environment:
+      xcode: 16.4
+    scripts:
+      - name: 赋予截图脚本执行权限
+        script: chmod +x build_screenshots.sh
+      - name: 跑模拟器并截图
+        script: ./build_screenshots.sh
+    artifacts:
+      - build_shots/*.png

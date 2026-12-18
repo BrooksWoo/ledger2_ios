@@ -22,8 +22,26 @@ final class Store: ObservableObject {
         let d = UserDefaults.standard
         let v = Int64(d.integer(forKey: "bookId"))
         bookId = v == 0 ? 1 : v
-        SyncManager.auto { [weak self] in
-            self?.refresh()
+
+        // CI 截图模式：仅当启动参数含 -ciSnapshot 时生效，正常启动不受影响。
+        // 用启动参数传账号密码，让云端模拟器自动登录拉取真实账本后截图。
+        let args = CommandLine.arguments
+        if args.contains("-ciSnapshot") {
+            func arg(_ key: String) -> String? {
+                guard let i = args.firstIndex(of: key), i + 1 < args.count else { return nil }
+                return args[i + 1]
+            }
+            if let u = arg("-ciUser"), let p = arg("-ciPwd"), !u.isEmpty, !p.isEmpty {
+                SyncManager.login(u, p, register: false) { [weak self] r in
+                    if r.ok { self?.refresh() }
+                }
+            }
+            // 指定初始页：0=时光 1=统计
+            if let pg = arg("-ciPage"), let n = Int(pg), n == 0 || n == 1 { page = n }
+        } else {
+            SyncManager.auto { [weak self] in
+                self?.refresh()
+            }
         }
     }
 
