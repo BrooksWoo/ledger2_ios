@@ -10,7 +10,7 @@ let SQLITE_TRANSIENT = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 struct Book: Identifiable { var id: Int64; var name: String; var theme: Int; var budget: Double; var uid: String; var updatedAt: Int64; var deleted: Bool; var dirty: Bool }
 struct Rec: Identifiable { var id: Int64; var bookId: Int64; var type: String; var catId: String; var amount: Double; var date: String; var note: String; var accFrom: Int64; var accTo: Int64
             var uid: String = ""; var updatedAt: Int64 = 0; var deleted: Bool = false; var dirty: Bool = false; var created: Int64 = 0 }
-struct Cat { var id: String; var type: String; var name: String; var icon: String; var color: String; var sort: Int }
+struct Cat { var id: String; var type: String; var name: String; var icon: String; var color: String; var sort: Int; var common: Int = 1 }
 struct Acc: Identifiable { var id: Int64; var name: String; var icon: String; var kind: String; var refBookId: Int64; var value: Double; var sort: Int }
 
 /// 资产腾挪：理财投入(sn05 支出)/理财赎回本金(in04 收入)。
@@ -133,7 +133,7 @@ final class Db {
         uid TEXT DEFAULT '', updated_at INTEGER DEFAULT 0, deleted INTEGER DEFAULT 0, dirty INTEGER DEFAULT 0)
         """)
         exec("""
-        CREATE TABLE IF NOT EXISTS Category(id TEXT PRIMARY KEY, type TEXT, name TEXT, icon TEXT, color TEXT, sort INTEGER DEFAULT 0,
+        CREATE TABLE IF NOT EXISTS Category(id TEXT PRIMARY KEY, type TEXT, name TEXT, icon TEXT, color TEXT, sort INTEGER DEFAULT 0, common INTEGER DEFAULT 1,
         uid TEXT DEFAULT '', updated_at INTEGER DEFAULT 0, deleted INTEGER DEFAULT 0, dirty INTEGER DEFAULT 0)
         """)
         exec("CREATE TABLE IF NOT EXISTS book_category_budget(bookId INTEGER, catId TEXT, amount REAL, PRIMARY KEY(bookId,catId))")
@@ -154,8 +154,16 @@ final class Db {
         exec("CREATE INDEX IF NOT EXISTS idx_acc_uid ON Accounts(uid)")
     }
 
+    private func hasColumn(_ table: String, _ col: String) -> Bool {
+        query("PRAGMA table_info(\(table))").contains { ($0[1] as? String) == col }
+    }
+
     /// 同步列回填（存量数据 uid 用可读前缀+本地 id，幂等）
     private func migrateBackfill() {
+        // v5：常用分类池（对照 Android onUpgrade a<5）。老库补列，默认全部进常用。
+        if !hasColumn("Category", "common") {
+            exec("ALTER TABLE Category ADD COLUMN common INTEGER DEFAULT 1")
+        }
         exec("UPDATE BillsBook SET uid='b'||id WHERE uid=''")
         exec("UPDATE BillsBookItem SET uid='r'||id WHERE uid=''")
         exec("UPDATE Accounts SET uid='a'||id WHERE uid=''")
@@ -204,8 +212,8 @@ final class Db {
         for (i, item) in arr.enumerated() {
             let p = item.components(separatedBy: "|")
             let id = "\(type.prefix(1))\(i + 1)"
-            exec("INSERT OR REPLACE INTO Category(id,type,name,icon,color,sort,uid,updated_at,deleted,dirty) VALUES(?,?,?,?,?,?,?,0,0,0)",
-                 [id, type, p[0], p.count > 1 ? p[1] : "", p.count > 2 ? p[2] : "#cccccc", i, id])
+            exec("INSERT OR REPLACE INTO Category(id,type,name,icon,color,sort,common,uid,updated_at,deleted,dirty) VALUES(?,?,?,?,?,?,?,?,0,0,0)",
+                 [id, type, p[0], p.count > 1 ? p[1] : "", p.count > 2 ? p[2] : "#cccccc", i, 1, id])
         }
     }
 
@@ -341,14 +349,18 @@ final class Db {
     // MARK: 分类
 
     func cats(_ type: String) -> [Cat] {
-        query("SELECT id,name,icon,color,sort FROM Category WHERE type=? AND deleted=0 ORDER BY sort,id", [type]).map {
-            Cat(id: s($0, 0), type: type, name: s($0, 1), icon: s($0, 2), color: s($0, 3), sort: Int(l($0, 4)))
+        query("SELECT id,name,icon,color,sort,common FROM Category WHERE type=? AND deleted=0 ORDER BY sort,id", [type]).map {
+            Cat(id: s($0, 0), type: type, name: s($0, 1), icon: s($0, 2), color: s($0, 3),
+                sort: Int(l($0, 4)), common: Int(l($0, 5)))
         }
     }
     func cat(_ type: String, _ id: String) -> Cat {
         if let c = cats(type).first(where: { $0.id == id }) { return c }
-        return Cat(id: id, type: type, name: "未分类", icon: "❓", color: "#cccccc", sort: 0)
+        return Cat(id: id, type: type, name: "未分类", icon: "❓", color: "#cccccc", sort: 0, common: 1)
     }
+    /// 常用分类开关：1=进记账页，0=仅存分类池备选（对照 Android setCatCommon）
+    func setCatCommon(_ id: String, _ on: Bool) { touchCat(id, ["common": on ? 1 : 0]) }
+    func setCatSort(_ id: String, _ sort: Int) { touchCat(id, ["sort": sort]) }
     /// 保存分类拖拽排序：ids 为该类型下的全部分类 id，按新顺序
     func saveCatOrder(_ type: String, _ ids: [String]) {
         for (i, id) in ids.enumerated() { touchCat(id, ["sort": i]) }
@@ -358,9 +370,12 @@ final class Db {
         let id = "c\(Int(Date().timeIntervalSince1970 * 1000))"
         let icon = icons.randomElement()!
         let color = String(format: "#%06X", Int.random(in: 0...0xFFFFFF))
-        exec("INSERT OR REPLACE INTO Category(id,type,name,icon,color,sort,uid,updated_at,deleted,dirty) VALUES(?,?,?,?,?,?,?,?,0,1)",
-             [id, type, name, icon, color, catCount(type), id, Db.now()])
+        exec("INSERT OR REPLACE INTO Category(id,type,name,icon,color,sort,common,uid,updated_at,deleted,dirty) VALUES(?,?,?,?,?,?,?,?,?,0,1)",
+             [id, type, name, icon, color, maxSort(type) + 1, 1, id, Db.now()])
         return id
+    }
+    private func maxSort(_ type: String) -> Int {
+        Int(l(query("SELECT COALESCE(MAX(sort),-1) FROM Category WHERE type=? AND deleted=0", [type]).first ?? [0], 0))
     }
     func delCat(_ id: String) { touchCat(id, ["deleted": 1]) }
     func catCount(_ type: String) -> Int {

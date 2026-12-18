@@ -123,9 +123,10 @@ final class SyncManager {
         }
     }
     private static func pushCats(_ db: Db) -> [[String: Any]] {
-        db.query("SELECT uid,type,name,icon,sort,deleted,updated_at FROM Category WHERE dirty=1").map {
+        db.query("SELECT uid,type,name,icon,sort,deleted,updated_at,color,common FROM Category WHERE dirty=1").map {
             ["uid": Db.s($0, 0), "type": Db.s($0, 1), "name": Db.s($0, 2), "icon": Db.s($0, 3),
-             "sort": Int(Db.l($0, 4)), "deleted": Int(Db.l($0, 5)), "updated_at": Db.l($0, 6)]
+             "sort": Int(Db.l($0, 4)), "deleted": Int(Db.l($0, 5)), "updated_at": Db.l($0, 6),
+             "color": Db.s($0, 7), "common": Int(Db.l($0, 8))]
         }
     }
     private static func pushRecords(_ db: Db) -> [[String: Any]] {
@@ -189,17 +190,19 @@ final class SyncManager {
             guard let uid = o["uid"] as? String, let upd = (o["updated_at"] as? NSNumber)?.int64Value,
                   let type = o["type"] as? String, let name = o["name"] as? String else { continue }
             let icon = (o["icon"] as? String) ?? ""
+            let color = (o["color"] as? String) ?? "#cccccc"
             let sort = Int((o["sort"] as? NSNumber)?.int64Value ?? 0)
             let del = Int((o["deleted"] as? NSNumber)?.int64Value ?? 0)
+            let common = Int((o["common"] as? NSNumber)?.int64Value ?? 1)
             let su = rowUpd(db, "Category", uid)
             if su >= 0 {
                 if upd > su {
-                    db.exec("UPDATE Category SET type=?,name=?,icon=?,sort=?,deleted=?,updated_at=? WHERE uid=?",
-                            [type, name, icon, sort, del, upd, uid])
+                    db.exec("UPDATE Category SET type=?,name=?,icon=?,color=?,sort=?,common=?,deleted=?,updated_at=? WHERE uid=?",
+                            [type, name, icon, color, sort, common, del, upd, uid])
                 }
             } else if !type.isEmpty {
-                db.exec("INSERT INTO Category(id,type,name,icon,color,sort,uid,updated_at,deleted,dirty) VALUES(?,?,?,?,?, ?,?,?, ?,0)",
-                        [uid, type, name, icon, "#cccccc", sort, uid, upd, del])
+                db.exec("INSERT INTO Category(id,type,name,icon,color,sort,common,uid,updated_at,deleted,dirty) VALUES(?,?,?,?,?, ?,?, ?,?,?,0)",
+                        [uid, type, name, icon, color, sort, common, uid, upd, del])
             }
         }
     }

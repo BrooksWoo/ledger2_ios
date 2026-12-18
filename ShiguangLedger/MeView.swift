@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 // MARK: - 设置页（对照 PageMe.java / page_me.xml，由时光页右上角 ⚙ 进入）
 
@@ -17,6 +18,8 @@ struct MeView: View {
     @State var books: [Book] = []
     @State var cats: [Cat] = []
     @State var catType = "expense"
+    @State var sortMode = false
+    @State var draggingIdx: Int? = nil
     // 云同步
     @State var loggedIn = false
     @State var syncUser = ""
@@ -263,12 +266,15 @@ struct MeView: View {
     // MARK: 分类管理卡
 
     var catCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let commons = cats.filter { $0.common == 1 }
+        let pool = cats.filter { $0.common == 0 }
+        let maxCommon = commons.map { $0.sort }.max() ?? 0
+        return VStack(alignment: .leading, spacing: 0) {
             Text("分类管理").font(.system(size: 13, weight: .bold)).foregroundColor(p.ink)
             HStack(spacing: 4) {
                 ForEach(["expense", "income"], id: \.self) { t in
                     Button {
-                        Haptic.light(); catType = t; reload()
+                        Haptic.light(); catType = t; sortMode = false; reload()
                     } label: {
                         Text(t == "expense" ? "支出分类" : "收入分类")
                             .font(.system(size: 12, weight: .bold))
@@ -281,34 +287,39 @@ struct MeView: View {
                 }
             }
             .padding(.top, 8)
-            ForEach(cats, id: \.id) { c in
-                HStack {
-                    IconDot(text: c.icon, size: 30, bg: Color(androidAA: c.color).opacity(0.13))
-                    Text(c.name).font(.system(size: 14)).foregroundColor(p.ink2)
-                    Spacer()
-                    if isBuiltin(c.id) {
-                        Text("预置").font(.system(size: 10)).foregroundColor(p.sub2)
-                    } else {
-                        Button {
-                            Haptic.light()
-                            Db.shared.delCat(c.id)
-                            reload()
-                            store.showToast("分类已删除")
-                        } label: {
-                            Text("删除").font(.system(size: 12)).foregroundColor(p.expense).padding(6)
-                        }
-                    }
-                }
-                .padding(.vertical, 4)
-                .contextMenu {
-                    Button {
-                        renameTarget = RenameTarget(kind: "cat", id1: 0, id2: c.id, cur: c.name)
-                        renameText = c.name
-                    } label: { Label("重命名", systemImage: "pencil") }
+
+            // 我的常用：标题行 + 排序按钮
+            HStack {
+                Text(sortMode ? "我的常用 · 拖动胶囊换位" : "我的常用 · 点胶囊移出")
+                    .font(.system(size: 12, weight: .bold)).foregroundColor(p.ink)
+                Spacer()
+                Button {
+                    Haptic.light()
+                    if sortMode { finishCatDrag() }
+                    sortMode.toggle()
+                } label: {
+                    Text(sortMode ? "✓ 完成" : "⇅ 排序")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(sortMode ? .white : p.sub)
+                        .padding(.horizontal, 12).padding(.vertical, 5)
+                        .background(Capsule().fill(sortMode ? store.curColor : p.soft))
                 }
             }
+            .padding(.top, 12)
+            chipWrap(commons, inCommon: true, maxCommon: maxCommon)
+                .padding(.top, 4)
+                .background(RoundedRectangle(cornerRadius: 12).fill(p.soft))
+
+            // 分类池
+            Text("分类池 · 点胶囊加入常用")
+                .font(.system(size: 12, weight: .bold)).foregroundColor(p.sub)
+                .padding(.top, 12)
+            chipWrap(pool, inCommon: false, maxCommon: maxCommon)
+                .padding(.top, 4)
+                .background(RoundedRectangle(cornerRadius: 12).fill(p.soft))
+
             HStack {
-                TextField("新分类名称", text: $newCatName)
+                TextField("新分类名称（加入常用）", text: $newCatName)
                     .font(.system(size: 13))
                     .padding(9)
                     .background(RoundedRectangle(cornerRadius: 12).fill(p.soft))
@@ -322,10 +333,111 @@ struct MeView: View {
                 }
                 .padding(.leading, 8)
             }
-            .padding(.top, 8)
+            .padding(.top, 10)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardBg(p)
+    }
+
+    /// 胶囊自动换行容器（iOS14 用 View 组合 + LazyVGrid 自适应列宽模拟 FlowLayout）
+    private func chipWrap(_ list: [Cat], inCommon: Bool, maxCommon: Int) -> some View {
+        Group {
+            if list.isEmpty {
+                Text("空 · 从另一侧点击胶囊即可调整")
+                    .font(.system(size: 11)).foregroundColor(p.sub)
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 84, maximum: 160), spacing: 8)],
+                          alignment: .leading, spacing: 8) {
+                    ForEach(Array(list.enumerated()), id: \.element.id) { idx, c in
+                        catChip(c, idx: idx, inCommon: inCommon, maxCommon: maxCommon)
+                    }
+                }
+                .padding(10)
+            }
+        }
+    }
+
+    private func catChip(_ c: Cat, idx: Int, inCommon: Bool, maxCommon: Int) -> some View {
+        let active = inCommon
+        let dragging = sortMode && draggingIdx == idx
+        return HStack(spacing: 4) {
+            Text(c.icon).font(.system(size: 14))
+            Text(c.name).font(.system(size: 12, weight: active ? .bold : .regular)).lineLimit(1)
+            if sortMode && inCommon {
+                Text("⠿").font(.system(size: 10)).foregroundColor(p.sub2)
+            }
+        }
+        .foregroundColor(active ? p.ink : p.sub)
+        .padding(.horizontal, 13).padding(.vertical, 8)
+        .background(Capsule().fill(active ? store.curColor.opacity(0.16) : p.card))
+        .overlay(Capsule().stroke(active ? store.curColor.opacity(0.35) : p.node, lineWidth: 0.6))
+        .opacity(dragging ? 0.35 : 1)
+        .contentShape(Capsule())
+        .onTapGesture {
+            if sortMode { return }
+            Haptic.light()
+            if inCommon {
+                Db.shared.setCatCommon(c.id, false)
+                reload(); store.showToast("「\(c.name)」已移到分类池")
+            } else {
+                Db.shared.setCatCommon(c.id, true)
+                Db.shared.setCatSort(c.id, maxCommon + 1)
+                reload(); store.showToast("「\(c.name)」已加入常用")
+            }
+        }
+        .contextMenu {
+            Button {
+                renameTarget = RenameTarget(kind: "cat", id1: 0, id2: c.id, cur: c.name)
+                renameText = c.name
+            } label: { Label("重命名", systemImage: "pencil") }
+            if !isBuiltin(c.id) {
+                Button {
+                    Db.shared.delCat(c.id)
+                    reload(); store.showToast("分类已删除")
+                } label: { Label("删除", systemImage: "trash") }
+            }
+        }
+        .onDrag {
+            if inCommon && sortMode { draggingIdx = idx }
+            return NSItemProvider(object: ("cat:" + c.id) as NSString)
+        }
+        .onDrop(of: [UTType.text], delegate: CatChipDrop(me: self, index: idx, enabled: inCommon && sortMode))
+    }
+
+    /// 常用区拖拽换位落点代理
+    struct CatChipDrop: DropDelegate {
+        var me: MeView
+        var index: Int
+        var enabled: Bool
+        func dropEntered(info: DropInfo) {
+            guard enabled, let from = me.draggingIdx, from != index else { return }
+            let commons = me.cats.filter { $0.common == 1 }
+            guard commons.indices.contains(from), commons.indices.contains(index) else { return }
+            Haptic.light()
+            var arr = commons
+            let moving = arr.remove(at: from)
+            arr.insert(moving, at: index)
+            let pool = me.cats.filter { $0.common == 0 }
+            me.cats = arr + pool
+            me.draggingIdx = index
+        }
+        func dropUpdated(info: DropInfo) -> DropProposal? {
+            enabled ? DropProposal(operation: .move) : DropProposal(operation: .forbidden)
+        }
+        func performDrop(info: DropInfo) -> Bool { if enabled { me.finishCatDrag() }; return true }
+        func dropExited(info: DropInfo) {}
+    }
+
+    func finishCatDrag() {
+        guard draggingIdx != nil else { return }
+        draggingIdx = nil
+        let ids = cats.filter { $0.common == 1 }.map { $0.id }
+        Db.shared.saveCatOrder(catType, ids)
+        if SyncManager.loggedIn() { SyncManager.manual { _ in } }
+        reload()
+        store.showToast("分类顺序已保存")
     }
 
     @State var newCatName = ""

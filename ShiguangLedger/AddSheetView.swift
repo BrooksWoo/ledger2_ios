@@ -453,7 +453,8 @@ struct AddSheetView: View {
     }
 
     private func fillCats() {
-        cats = Db.shared.cats(type)
+        // 记账页只显示「常用」分类，其余在设置页分类池中备选（对齐 Android PageAdd.fillCats）
+        cats = Db.shared.cats(type).filter { $0.common == 1 }
     }
 
     private func switchType(_ t: String) {
