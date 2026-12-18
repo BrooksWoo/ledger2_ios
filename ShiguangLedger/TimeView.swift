@@ -216,15 +216,16 @@ struct TimeView: View {
                         : DUtil.dfDay.string(from: DUtil.parse(key))
         return HStack(spacing: 0) {
             Spacer(minLength: 0)
+            // 竖线撑满整行高度，与相邻账单行无缝接成一根连续中轴线（对齐安卓）
             ZStack {
-                Rectangle().fill(p.node).frame(width: 2)
+                Rectangle().fill(p.node).frame(width: 2, maxHeight: .infinity)
                 Text(label)
                     .font(.system(size: 10, weight: .bold))
                     .foregroundColor(cur ? .white : p.ink2)
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(Capsule().fill(cur ? store.curColor : (p.dark ? Color(hex: 0xFF262B35) : p.soft)))
             }
-            .frame(width: 170)
+            .frame(width: 170, maxHeight: .infinity)
             Spacer(minLength: 0)
         }
         .padding(.vertical, 6)
@@ -260,25 +261,25 @@ struct TimeView: View {
                 .foregroundColor(amtColor)
         }
 
-        return HStack(alignment: .top, spacing: 0) {
+        return HStack(alignment: .center, spacing: 0) {
             // 左半：收入
             Group {
                 if goLeft { content }
             }
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
             .padding(.leading, 4).padding(.trailing, 10)
             .padding(.vertical, 10)
-            // 中轴
+            // 中轴：竖线撑满整行，与相邻行无缝接成一根连续中轴线（对齐安卓）
             ZStack {
-                Rectangle().fill(p.node).frame(width: 2, height: 46)
+                Rectangle().fill(p.node).frame(width: 2, maxHeight: .infinity)
                 Circle().fill(dotColor).frame(width: 12, height: 12)
             }
-            .frame(width: 34)
+            .frame(width: 34, maxHeight: .infinity)
             // 右半：支出与转账
             Group {
                 if !goLeft { content }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .padding(.leading, 10).padding(.trailing, 4)
             .padding(.vertical, 10)
         }
