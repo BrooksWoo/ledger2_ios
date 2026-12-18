@@ -31,6 +31,11 @@ pat_nonopt_bind = re.compile(r'if\s+let\s+\w+\s*=\s*(?:Double|Int|Float)\([^)]*\
 pat_bad_space = re.compile(r'[A-Za-z_]\w*(?:=)(?=\s)', re.UNICODE)
 # 7) Color(hex:) 参数必须是 0x 字面量或 UInt32(...)，Int 变量/下标需先转 UInt32
 pat_hexcall = re.compile(r'Color\(hex:\s*([^)]+)\)')
+# 8) SwiftUI frame 有两个不兼容重载：frame(width:height:alignment:) 与
+#    frame(minWidth:idealWidth:maxWidth:minHeight:idealHeight:maxHeight:alignment:)
+#    同一调用里混用 width/height 与 max*/min*/ideal* 会报 "extra argument 'width' in call"
+pat_frame_mix = re.compile(r'\.frame\([^)]*\b(?:width|height)\s*:')
+pat_frame_max = re.compile(r'\.frame\([^)]*\b(?:minWidth|maxWidth|minHeight|maxHeight|idealWidth|idealHeight)\s*:')
 # 5) 未定义的 C 宏（SQLite3 的 TRANSIENT/STATIC 不随 module 导入）
 sqlite_enums = {"SQLITE_OK","SQLITE_ROW","SQLITE_DONE","SQLITE_TEXT","SQLITE_INTEGER","SQLITE_FLOAT","SQLITE_NULL","SQLITE_BLOB"}
 pat_macro = re.compile(r'\b(SQLITE_[A-Z_]+)\b')
@@ -64,6 +69,11 @@ for f in files:
             rhs = code[m.end(2):m.end(2)+1]
             if left and not left[-1].isspace() and rhs.isspace():
                 add_error(f"{base}:{i} 赋值号空格不一致: {code}")
+        # frame 参数混用（同一调用里 width/height + max*/min*/ideal*）
+        for m in re.finditer(r'\.frame\([^)]*\)', code):
+            seg = m.group(0)
+            if pat_frame_mix.search(seg) and pat_frame_max.search(seg):
+                add_error(f"{base}:{i} SwiftUI frame 参数混用（width/height 与 max*/min*/ideal* 不能同一调用）: {seg}")
         # Color(hex:) 参数类型
         for m in pat_hexcall.finditer(code):
             arg = m.group(1).strip()

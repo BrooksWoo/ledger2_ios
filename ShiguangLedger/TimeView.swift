@@ -224,14 +224,15 @@ struct TimeView: View {
             Spacer(minLength: 0)
             // 竖线撑满整行高度，与相邻账单行无缝接成一根连续中轴线（对齐安卓）
             ZStack {
-                Rectangle().fill(p.node).frame(width: 2, maxHeight: .infinity)
+                Rectangle().fill(p.node).frame(width: 2).frame(maxHeight: .infinity)
                 Text(label)
                     .font(.system(size: 10, weight: .bold))
                     .foregroundColor(cur ? .white : p.ink2)
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .background(Capsule().fill(cur ? store.curColor : (p.dark ? Color(hex: 0xFF262B35) : p.soft)))
             }
-            .frame(width: 170, maxHeight: .infinity)
+            .frame(width: 170)
+            .frame(maxHeight: .infinity)
             Spacer(minLength: 0)
         }
         .padding(.vertical, 6)
@@ -277,10 +278,11 @@ struct TimeView: View {
             .padding(.vertical, 10)
             // 中轴：竖线撑满整行，与相邻行无缝接成一根连续中轴线（对齐安卓）
             ZStack {
-                Rectangle().fill(p.node).frame(width: 2, maxHeight: .infinity)
+                Rectangle().fill(p.node).frame(width: 2).frame(maxHeight: .infinity)
                 Circle().fill(dotColor).frame(width: 12, height: 12)
             }
-            .frame(width: 34, maxHeight: .infinity)
+            .frame(width: 34)
+            .frame(maxHeight: .infinity)
             // 右半：支出与转账
             Group {
                 if !goLeft { content }
