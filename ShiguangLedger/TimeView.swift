@@ -38,6 +38,7 @@ struct TimeView: View {
     @State var pickDate = Date()
     @State var pickMin = Date()
     @State var pickMax = Date()
+    @State var calMonth = Date()   // 自定义月历当前显示的月份（月初）
     @State var proxyHolder: ScrollViewProxy? = nil
     @State var bookName = "账本"
 
@@ -46,7 +47,6 @@ struct TimeView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            datePillRow
             if empty {
                 Spacer()
                 Text("这里还没有账单\n点下方「＋」记一笔")
@@ -87,12 +87,8 @@ struct TimeView: View {
         ZStack(alignment: .top) {
             HeaderGradient(store: store)
             VStack(alignment: .leading, spacing: 0) {
-                // 顶行：标题 / 账本 ▾ / ⚙
+                // 顶行：账本切换(左) / 日期(中,可点) / 设置(右) —— 去掉「时光轴」标题
                 HStack(spacing: 8) {
-                    Text("时光轴")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(.white)
-                    Spacer(minLength: 8)
                     Button {
                         Haptic.light(); store.showDrawer = true
                     } label: {
@@ -100,6 +96,18 @@ struct TimeView: View {
                             .font(.system(size: 13))
                             .foregroundColor(.white)
                             .whitePill(h: 14, v: 7)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Button {
+                        Haptic.light()
+                        if empty { store.showToast("当前账本还没有账单"); return }
+                        pickDate = DUtil.parse(pillKey.isEmpty ? DUtil.today() : pillKey)
+                        calMonth = calMonthStart(pickDate)
+                        showDatePick = true
+                    } label: {
+                        Text(pillDateLabel)
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(.white)
                     }
                     Button {
                         Haptic.light(); store.showSettings = true
@@ -109,6 +117,7 @@ struct TimeView: View {
                             .foregroundColor(.white)
                             .whitePill(h: 12, v: 5)
                     }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 // 本年（主体）：收入 / 支出 / 结余
                 Text("本年收支")
@@ -186,25 +195,6 @@ struct TimeView: View {
     var pillDateLabel: String {
         let key = pillKey.isEmpty ? DUtil.today() : pillKey
         return DUtil.dfFull.string(from: DUtil.parse(key))
-    }
-
-    var datePillRow: some View {
-        HStack {
-            Button {
-                Haptic.light()
-                if empty { store.showToast("当前账本还没有账单"); return }
-                pickDate = DUtil.parse(pillKey.isEmpty ? DUtil.today() : pillKey)
-                showDatePick = true
-            } label: {
-                Text(pillDateLabel)
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(p.ink2)
-                    .padding(.horizontal, 13).padding(.vertical, 8)
-                    .background(Capsule().fill(p.dark ? Color.white.opacity(0.10) : Color.black.opacity(0.06)))
-            }
-            Spacer()
-        }
-        .padding(.horizontal, 14).padding(.bottom, 4).padding(.top, 4)
     }
 
     // MARK: 时间轴行
@@ -395,6 +385,49 @@ struct TimeView: View {
             pickMax = Date()
             pickDate = min(Date(), max(pickMin, Date()))
         }
+        calMonth = calMonthStart(pickDate)
+    }
+
+    /// 取某日期所在月的月初
+    func calMonthStart(_ d: Date) -> Date {
+        var c = DateComponents()
+        c.year = Calendar.current.component(.year, from: d)
+        c.month = Calendar.current.component(.month, from: d)
+        c.day = 1
+        return Calendar.current.date(from: c) ?? d
+    }
+
+    /// 当月日历格子：前置空格 + 每日（nil=空格）
+    func calCells(_ month: Date) -> [Date?] {
+        let cal = Calendar.current
+        let first = calMonthStart(month)
+        let weekday = cal.component(.weekday, from: first) // 周日=1
+        var cells: [Date?] = Array(repeating: nil, count: weekday - 1)
+        let days = cal.range(of: .day, in: .month, for: first)?.count ?? 30
+        for i in 1...days {
+            var c = DateComponents()
+            c.year = cal.component(.year, from: first)
+            c.month = cal.component(.month, from: first)
+            c.day = i
+            cells.append(cal.date(from: c))
+        }
+        return cells
+    }
+
+    /// 有账单的日期集合（给日历格子打点）
+    var billDateSet: Set<String> {
+        Set(items.compactMap { it -> String? in
+            if case .marker(let d) = it { return d }
+            return nil
+        })
+    }
+
+    /// 日历能否翻到下个月（不越过今天）
+    func canMoveMonth(_ delta: Int) -> Bool {
+        let cal = Calendar.current
+        let next = cal.date(byAdding: .month, value: delta, to: calMonthStart(calMonth)) ?? calMonth
+        let first = calMonthStart(next)
+        return first >= calMonthStart(pickMin) && first <= calMonthStart(Date())
     }
 
     /// 找离目标日期最近的有账单日期（先找不晚于目标的，再找晚于目标的），返回 marker id
@@ -412,42 +445,123 @@ struct TimeView: View {
         return "m_\(p)"
     }
 
-    // MARK: 定位日期弹窗（毛玻璃卡片 + 年月日轮选）
+    // MARK: 日期选择弹窗（自定义月历：翻月 + 星期 + 账单打点 + 选中高亮，不用系统滚轮）
 
     var datePickSheet: some View {
         DialogCard(store: store, title: "选择日期") {
-            DatePicker("日期", selection: $pickDate, in: pickMin...pickMax)
-                .datePickerStyle(.wheel)
-                .labelsHidden()
-                .padding(.top, 12)
-            HStack(spacing: 10) {
-                Button {
-                    showDatePick = false
-                } label: { SoftPill(p: p, title: "取消", color: p.ink) }
-                Button {
-                    Haptic.light()
-                    showDatePick = false
-                    let key = DUtil.df.string(from: pickDate)
-                    // 就近定位：所选日无账单时，显示最近有账单的那天
-                    guard let targetId = nearestMarkerId(pickDate) else {
-                        store.showToast("当前账本还没有账单")
-                        return
+            VStack(spacing: 0) {
+                // 年月翻页
+                HStack(spacing: 0) {
+                    Button {
+                        Haptic.light()
+                        if canMoveMonth(-1) {
+                            calMonth = Calendar.current.date(byAdding: .month, value: -1, to: calMonthStart(calMonth)) ?? calMonth
+                        }
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(canMoveMonth(-1) ? p.ink : p.sub2)
+                            .frame(width: 40, height: 34)
                     }
-                    let landedKey = String(targetId.dropFirst(2))
-                    pillKey = landedKey
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                        proxyHolder?.scrollTo(targetId, anchor: .top)
+                    Spacer(minLength: 0)
+                    Text(monthTitle(calMonth))
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundColor(p.ink)
+                    Spacer(minLength: 0)
+                    Button {
+                        Haptic.light()
+                        if canMoveMonth(1) {
+                            calMonth = Calendar.current.date(byAdding: .month, value: 1, to: calMonthStart(calMonth)) ?? calMonth
+                        }
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(canMoveMonth(1) ? p.ink : p.sub2)
+                            .frame(width: 40, height: 34)
                     }
-                    if landedKey != key {
-                        store.showToast("\(DUtil.dfDay.string(from: DUtil.parse(key)))没有账单，已定位到 \(DUtil.dfDay.string(from: DUtil.parse(landedKey)))")
+                }
+                .padding(.top, 10)
+                // 星期表头
+                let weeks = ["日", "一", "二", "三", "四", "五", "六"]
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 0) {
+                    ForEach(weeks, id: \.self) { w in
+                        Text(w).font(.system(size: 11)).foregroundColor(p.sub)
+                            .frame(height: 26)
                     }
-                } label: { GradientPill(store: store, title: "定位") }
+                }
+                // 日期格子
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 6) {
+                    ForEach(Array(calCells(calMonth).enumerated()), id: \.offset) { _, cell in
+                        calCell(cell)
+                    }
+                }
+                .padding(.vertical, 4)
+                HStack(spacing: 10) {
+                    Button { showDatePick = false } label: { SoftPill(p: p, title: "取消", color: p.ink) }
+                    Button {
+                        Haptic.light()
+                        showDatePick = false
+                        let key = DUtil.df.string(from: pickDate)
+                        guard let targetId = nearestMarkerId(pickDate) else {
+                            store.showToast("当前账本还没有账单")
+                            return
+                        }
+                        let landedKey = String(targetId.dropFirst(2))
+                        pillKey = landedKey
+                        pickDate = DUtil.parse(landedKey)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                            proxyHolder?.scrollTo(targetId, anchor: .top)
+                        }
+                        if landedKey != key {
+                            store.showToast("\(DUtil.dfDay.string(from: DUtil.parse(key)))没有账单，已定位到 \(DUtil.dfDay.string(from: DUtil.parse(landedKey)))")
+                        }
+                    } label: { GradientPill(store: store, title: "定位") }
+                }
+                .padding(.top, 14)
             }
-            .padding(.top, 16)
         }
         .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(BlurBackdrop().ignoresSafeArea().onTapGesture {})
+    }
+
+    func monthTitle(_ d: Date) -> String {
+        let cal = Calendar.current
+        return String(format: "%d年%d月", cal.component(.year, from: d), cal.component(.month, from: d))
+    }
+
+    /// 单个日期格：有账单打点、选中主题色圆、今天描边、越界置灰不可点
+    @ViewBuilder
+    func calCell(_ date: Date?) -> some View {
+        if let d = date {
+            let key = DUtil.df.string(from: d)
+            let enabled = d >= calMonthStart(pickMin) && d <= Date()
+            let selected = key == DUtil.df.string(from: pickDate)
+            let isToday = key == DUtil.today()
+            let hasBill = billDateSet.contains(key)
+            Button {
+                if enabled {
+                    Haptic.light(); pickDate = d
+                }
+            } label: {
+                VStack(spacing: 3) {
+                    ZStack {
+                        if selected { Circle().fill(store.curColor).frame(width: 34, height: 34) }
+                        else if isToday { Circle().stroke(store.curColor, lineWidth: 1.5).frame(width: 34, height: 34) }
+                        Text("\(Calendar.current.component(.day, from: d))")
+                            .font(.system(size: 13, weight: selected ? .bold : .regular))
+                            .foregroundColor(selected ? .white : (enabled ? p.ink : p.sub2))
+                    }
+                    .frame(width: 34, height: 34)
+                    Circle().fill(hasBill ? store.curColor : Color.clear).frame(width: 4, height: 4)
+                }
+                .frame(height: 44)
+            }
+            .disabled(!enabled)
+            .buttonStyle(PlainButtonStyle())
+        } else {
+            Color.clear.frame(height: 44)
+        }
     }
 }
 
