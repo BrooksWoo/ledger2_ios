@@ -15,6 +15,12 @@ ARCHIVE="$OUT/$TARGET.xcarchive"
 APP="$ARCHIVE/Products/Applications/$TARGET.app"
 IPA="$OUT/${TARGET}_unsigned.ipa"
 
+echo "============================================================"
+echo "==> 本次构建的源码版本（贴日志时务必核对这一行）："
+echo "==> commit: $(git rev-parse HEAD 2>/dev/null || echo 'unknown')"
+echo "==> 提交说明: $(git log -1 --pretty=%s 2>/dev/null || echo 'unknown')"
+echo "============================================================"
+
 echo "==> 清理旧产物"
 rm -rf "$OUT"
 mkdir -p "$OUT"
