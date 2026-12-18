@@ -84,9 +84,9 @@ struct TimeView: View {
     // MARK: 头部（t_header：渐变 + 底部圆角 20 + 原首页统计）
 
     var header: some View {
-        ZStack(alignment: .top) {
-            HeaderGradient(store: store)
-            VStack(alignment: .leading, spacing: 0) {
+        // 关键：不要用 ZStack 塞 LinearGradient 撑高（无固有高度会吃满父建议高度→蓝色区下方大片空白）
+        // 渐变只作 .background，头部高度完全由内容决定
+        VStack(alignment: .leading, spacing: 0) {
                 // 顶行：账本切换(左) / 日期(正中,可点,永不换行) / 设置(右) —— 对照安卓 RelativeLayout：日期居中不挤压
                 ZStack {
                     HStack(spacing: 0) {
@@ -188,12 +188,11 @@ struct TimeView: View {
                     }
                 }
                 .padding(.top, 5)
-            }
-            .padding(.horizontal, 18)
-            .padding(.top, topSafeInset() + 6)
-            .padding(.bottom, 11)
         }
-        .frame(alignment: .top)
+        // 注：body 未 ignoresSafeArea，系统已留状态栏，这里只给小固定留白，别再叠加 topSafeInset
+        .padding(.horizontal, 18)
+        .padding(.top, 6)
+        .padding(.bottom, 12)
         .background(HeaderGradient(store: store))
         .clipShape(BottomRounded(r: 20))
     }
