@@ -96,7 +96,7 @@ final class SyncManager {
 
             // 3. 应用服务端数据（LWW）
             let bookMap = applyBooks(db, data["books"] as? [[String: Any]])
-            _ = applyCats(db, data["cats"] as? [[String: Any]])
+            applyCats(db, data["cats"] as? [[String: Any]])
             let accMap = applyAccounts(db, data["accounts"] as? [[String: Any]], bookMap)
             _ = applyRecords(db, data["records"] as? [[String: Any]], bookMap, accMap)
 
@@ -147,7 +147,7 @@ final class SyncManager {
         return db.query("SELECT uid,name,icon,kind,refBookId,value,sort,deleted,updated_at FROM Accounts WHERE dirty=1").map {
             let rb = Db.l($0, 4)
             return ["uid": Db.s($0, 0), "name": Db.s($0, 1), "icon": Db.s($0, 2), "kind": Db.s($0, 3),
-                    "ref_book_uid": rb > 0 ? (bu[rb] ?? NSNull()) : NSNull(),
+                    "ref_book_uid": (rb > 0 ? (bu[rb] ?? NSNull()) : NSNull()) as Any,
                     "value": Db.d($0, 5), "sort": Int(Db.l($0, 6)),
                     "deleted": Int(Db.l($0, 7)), "updated_at": Db.l($0, 8)]
         }
@@ -167,7 +167,7 @@ final class SyncManager {
             guard let uid = o["uid"] as? String, let upd = (o["updated_at"] as? NSNumber)?.int64Value,
                   let name = o["name"] as? String else { continue }
             let del = Int((o["deleted"] as? NSNumber)?.int64Value ?? 0)
-            if let id = local[uid] {
+            if local[uid] != nil {
                 if upd > rowUpd(db, "BillsBook", uid) {
                     db.exec("UPDATE BillsBook SET name=?,deleted=?,updated_at=? WHERE uid=?", [name, del, upd, uid])
                 }
