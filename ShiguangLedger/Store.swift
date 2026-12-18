@@ -39,8 +39,14 @@ final class Store: ObservableObject {
             // 指定初始页：0=时光 1=统计
             if let pg = arg("-ciPage"), let n = Int(pg), n == 0 || n == 1 { page = n }
         } else {
-            SyncManager.auto { [weak self] in
-                self?.refresh()
+            // 已登录：静默同步；未登录且未主动登出过：用内置账号自动登录并拉取云端账本
+            // （用户主动点过「退出登录」后不再自动登录，尊重其选择）
+            if SyncManager.loggedIn() {
+                SyncManager.auto { [weak self] in self?.refresh() }
+            } else if !d.bool(forKey: "userDidLogout") {
+                SyncManager.login("shiguang", "[REDACTED-PASSWORD]", register: false) { [weak self] r in
+                    if r.ok { self?.refresh() }
+                }
             }
         }
     }

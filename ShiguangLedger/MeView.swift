@@ -504,6 +504,7 @@ struct MeView: View {
                     Button {
                         Haptic.light()
                         SyncManager.logout()
+                        UserDefaults.standard.set(true, forKey: "userDidLogout") // 防止下次启动又自动登录
                         loggedIn = false
                         store.showToast("已退出登录")
                         reload()
@@ -652,6 +653,7 @@ struct MeView: View {
         store.showToast(reg ? "注册中…" : "登录中…")
         SyncManager.login(u, pwd, register: reg) { r in
             if r.ok {
+                UserDefaults.standard.set(false, forKey: "userDidLogout") // 重新登录，恢复自动同步
                 reload(); store.refresh()
                 store.showToast(r.msg.isEmpty ? "成功" : r.msg)
             } else {

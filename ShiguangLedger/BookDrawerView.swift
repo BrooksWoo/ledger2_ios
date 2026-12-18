@@ -74,6 +74,8 @@ struct BookDrawerView: View {
             }
         }
         .onAppear { reload() }
+        // 自动登录/同步到账后刷新账本列表（对齐登录即有数据的预期）
+        .onChange(of: store.rev) { _ in reload() }
         // 新建账本
         .sheet(isPresented: $showNew) { newBookSheet }
         // 账本管理

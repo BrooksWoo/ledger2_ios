@@ -98,6 +98,10 @@ enum DUtil {
         let f = DateFormatter(); f.dateFormat = "M月d日 EEE"; f.locale = Locale(identifier: "zh_CN")
         return f
     }()
+    static let dfFull: DateFormatter = {
+        let f = DateFormatter(); f.dateFormat = "yyyy年M月d日"; f.locale = Locale(identifier: "zh_CN")
+        return f
+    }()
     static let dfMini: DateFormatter = {
         let f = DateFormatter(); f.dateFormat = "M.d"; f.locale = Locale(identifier: "zh_CN")
         return f

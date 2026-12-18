@@ -33,6 +33,7 @@ struct TimeView: View {
     @State var cmpTxt: String? = nil
     // 定位
     @State var todayId: String? = nil
+    @State var pillKey = ""              // 顶部胶囊当前显示的日期 key（yyyy-MM-dd）
     @State var showDatePick = false
     @State var pickDate = Date()
     @State var pickMin = Date()
@@ -75,6 +76,8 @@ struct TimeView: View {
         }
         .background(p.bg)
         .onAppear { reload() }
+        // 自动登录同步到账后刷新时光轴
+        .onChange(of: store.rev) { _ in reload() }
         .sheet(isPresented: $showDatePick) { datePickSheet }
     }
 
@@ -179,18 +182,25 @@ struct TimeView: View {
         .clipShape(BottomRounded(r: 20))
     }
 
+    /// 顶部日期胶囊显示的日期：优先用当前定位到的日期，否则今天
+    var pillDateLabel: String {
+        let key = pillKey.isEmpty ? DUtil.today() : pillKey
+        return DUtil.dfFull.string(from: DUtil.parse(key))
+    }
+
     var datePillRow: some View {
         HStack {
             Button {
                 Haptic.light()
                 if empty { store.showToast("当前账本还没有账单"); return }
+                pickDate = DUtil.parse(pillKey.isEmpty ? DUtil.today() : pillKey)
                 showDatePick = true
             } label: {
-                Text("📅 定位日期")
+                Text(pillDateLabel)
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(p.ink2)
                     .padding(.horizontal, 13).padding(.vertical, 8)
-                    .background(Capsule().fill(Color.white.opacity(p.dark ? 0.10 : 0.07)))
+                    .background(Capsule().fill(p.dark ? Color.white.opacity(0.10) : Color.black.opacity(0.06)))
             }
             Spacer()
         }
@@ -372,6 +382,11 @@ struct TimeView: View {
             arr.append(.rec(r))
         }
         items = arr
+        if let t = todayId, t.hasPrefix("m_") {
+            pillKey = String(t.dropFirst(2))
+        } else {
+            pillKey = DUtil.today()
+        }
 
         // 定位选择器的范围：数据最早年到今天
         if let first = all.map({ $0.date }).min(), let y = Int(first.prefix(4)) {
@@ -380,6 +395,21 @@ struct TimeView: View {
             pickMax = Date()
             pickDate = min(Date(), max(pickMin, Date()))
         }
+    }
+
+    /// 找离目标日期最近的有账单日期（先找不晚于目标的，再找晚于目标的），返回 marker id
+    func nearestMarkerId(_ date: Date) -> String? {
+        let key = DUtil.df.string(from: date)
+        let dates = items.compactMap { it -> String? in
+            if case .marker(let d) = it { return d }
+            return nil
+        }
+        if dates.contains(key) { return "m_\(key)" }
+        let before = dates.filter { $0 <= key }.max()   // 不晚于目标的最近一天
+        let after = dates.filter { $0 > key }.min()     // 晚于目标的最近一天
+        let pick = before ?? after ?? dates.first
+        guard let p = pick else { return nil }
+        return "m_\(p)"
     }
 
     // MARK: 定位日期弹窗（毛玻璃卡片 + 年月日轮选）
@@ -398,9 +428,18 @@ struct TimeView: View {
                     Haptic.light()
                     showDatePick = false
                     let key = DUtil.df.string(from: pickDate)
-                    proxyHolder?.scrollTo("m_\(key)", anchor: .top)
-                    if items.first(where: { $0.id == "m_\(key)" }) == nil {
-                        store.showToast("该日没有账单")
+                    // 就近定位：所选日无账单时，显示最近有账单的那天
+                    guard let targetId = nearestMarkerId(pickDate) else {
+                        store.showToast("当前账本还没有账单")
+                        return
+                    }
+                    let landedKey = String(targetId.dropFirst(2))
+                    pillKey = landedKey
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                        proxyHolder?.scrollTo(targetId, anchor: .top)
+                    }
+                    if landedKey != key {
+                        store.showToast("\(DUtil.dfDay.string(from: DUtil.parse(key)))没有账单，已定位到 \(DUtil.dfDay.string(from: DUtil.parse(landedKey)))")
                     }
                 } label: { GradientPill(store: store, title: "定位") }
             }
