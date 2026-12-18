@@ -123,75 +123,75 @@ struct TimeView: View {
                             .fixedSize(horizontal: true, vertical: false)
                     }
                 }
-                .frame(height: 34)
+                .frame(height: 30)
                 // 本年（主体）：收入 / 支出 / 结余（对齐安卓：去掉多余标题，减少拥挤）
                 HStack(alignment: .top, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("本年收入").font(.system(size: 11)).foregroundColor(Color.white.opacity(0.70))
-                        Text(yInTxt).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("本年收入").font(.system(size: 10)).foregroundColor(Color.white.opacity(0.70))
+                        Text(yInTxt).font(.system(size: 14, weight: .bold)).foregroundColor(.white)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("本年支出").font(.system(size: 11)).foregroundColor(Color.white.opacity(0.70))
-                        Text(yOutTxt).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("本年支出").font(.system(size: 10)).foregroundColor(Color.white.opacity(0.70))
+                        Text(yOutTxt).font(.system(size: 14, weight: .bold)).foregroundColor(.white)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text("本年结余").font(.system(size: 11)).foregroundColor(Color.white.opacity(0.70))
-                        Text(yNetTxt).font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text("本年结余").font(.system(size: 10)).foregroundColor(Color.white.opacity(0.70))
+                        Text(yNetTxt).font(.system(size: 17, weight: .bold)).foregroundColor(.white)
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                .padding(.top, 14)
+                .padding(.top, 9)
                 // 本年 / 本月 淡虚线分隔
                 DashLine(color: Color.white.opacity(0.22))
-                    .padding(.top, 10)
+                    .padding(.top, 7)
                 // 本月（次要）：收入 / 支出 / 结余
                 HStack(alignment: .top, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("本月收入").font(.system(size: 11)).foregroundColor(Color.white.opacity(0.70))
-                        Text(inTxt).font(.system(size: 13, weight: .bold)).foregroundColor(.white)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("本月收入").font(.system(size: 10)).foregroundColor(Color.white.opacity(0.70))
+                        Text(inTxt).font(.system(size: 12, weight: .bold)).foregroundColor(.white)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("本月支出").font(.system(size: 11)).foregroundColor(Color.white.opacity(0.70))
-                        Text(outTxt).font(.system(size: 13, weight: .bold)).foregroundColor(.white)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("本月支出").font(.system(size: 10)).foregroundColor(Color.white.opacity(0.70))
+                        Text(outTxt).font(.system(size: 12, weight: .bold)).foregroundColor(.white)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text("本月结余").font(.system(size: 11)).foregroundColor(Color.white.opacity(0.70))
-                        Text(netTxt).font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text("本月结余").font(.system(size: 10)).foregroundColor(Color.white.opacity(0.70))
+                        Text(netTxt).font(.system(size: 14, weight: .bold)).foregroundColor(.white)
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                .padding(.top, 8)
+                .padding(.top, 6)
                 // 本月 / 统计脚注 淡虚线分隔
                 DashLine(color: Color.white.opacity(0.22))
-                    .padding(.top, 10)
+                    .padding(.top, 7)
                 // 日均/笔数/月均
                 Text(statsTxt)
-                    .font(.system(size: 11))
+                    .font(.system(size: 10))
                     .foregroundColor(Color.white.opacity(0.70))
-                    .padding(.top, 10)
+                    .padding(.top, 7)
                 if let c = cmpTxt {
                     Text(c)
-                        .font(.system(size: 11))
+                        .font(.system(size: 10))
                         .foregroundColor(.white)
-                        .padding(.top, 4)
+                        .padding(.top, 3)
                 }
                 // 累计结余（右下角，全部流水口径）
                 HStack {
                     Spacer(minLength: 0)
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text("累计结余").font(.system(size: 11)).foregroundColor(Color.white.opacity(0.70))
-                        Text(balTxt).font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text("累计结余").font(.system(size: 10)).foregroundColor(Color.white.opacity(0.70))
+                        Text(balTxt).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
                     }
                 }
-                .padding(.top, 8)
+                .padding(.top, 5)
             }
             .padding(.horizontal, 18)
-            .padding(.top, topSafeInset() + 10)
-            .padding(.bottom, 16)
+            .padding(.top, topSafeInset() + 6)
+            .padding(.bottom, 11)
         }
         .frame(alignment: .top)
         .background(HeaderGradient(store: store))
