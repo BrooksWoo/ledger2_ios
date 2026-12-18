@@ -49,7 +49,7 @@ workflows:
         script: |
           echo "==> commit: $(git rev-parse HEAD 2>/dev/null || echo unknown)"
           echo "==> 提交说明: $(git log -1 --pretty=%s 2>/dev/null || echo unknown)"
-          xcodebuild build \
+          xcodebuild \
             -project ShiguangLedger.xcodeproj \
             -target ShiguangLedger \
             -configuration Debug \
