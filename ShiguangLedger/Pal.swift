@@ -65,10 +65,8 @@ extension Color {
         var s = androidAA.replacingOccurrences(of: "#", with: "")
         var alpha = defaultAlpha
         if s.count == 8 {
-            if let a = Double(Int(s.prefix(2), radix: 16) ?? 255) / 255.0 { alpha = a }
+            if let a8 = Int(s.prefix(2), radix: 16) { alpha = Double(a8) / 255.0 }
             s = String(s.suffix(6))
-        } else if s.count == 6 {
-            s = s
         }
         let rgb: UInt64 = UInt64(s, radix: 16) ?? 0xCCCCCC
         self.init(red: Double((rgb >> 16) & 0xFF) / 255.0,

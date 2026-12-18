@@ -146,8 +146,12 @@ final class SyncManager {
         let bu = uidOf(db, "BillsBook", "id")
         return db.query("SELECT uid,name,icon,kind,refBookId,value,sort,deleted,updated_at FROM Accounts WHERE dirty=1").map {
             let rb = Db.l($0, 4)
+            let refUid: Any = {
+                if rb > 0, let u = bu[rb] { return u as Any }
+                return NSNull() as Any
+            }()
             return ["uid": Db.s($0, 0), "name": Db.s($0, 1), "icon": Db.s($0, 2), "kind": Db.s($0, 3),
-                    "ref_book_uid": (rb > 0 ? (bu[rb] ?? NSNull()) : NSNull()) as Any,
+                    "ref_book_uid": refUid,
                     "value": Db.d($0, 5), "sort": Int(Db.l($0, 6)),
                     "deleted": Int(Db.l($0, 7)), "updated_at": Db.l($0, 8)]
         }

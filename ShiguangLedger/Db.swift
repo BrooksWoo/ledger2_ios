@@ -1,6 +1,10 @@
 import Foundation
 import SQLite3
 
+// SQLITE_TRANSIENT 是 sqlite3.h 里的 C 宏 ((sqlite3_destructor_type)-1)，
+// Swift 的 SQLite3 module 不会导入宏，需手动定义，否则 sqlite3_bind_text 编译不过。
+let SQLITE_TRANSIENT = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+
 // MARK: - 数据模型（对照 Android Db.java 内部类）
 
 struct Book: Identifiable { var id: Int64; var name: String; var theme: Int; var budget: Double; var uid: String; var updatedAt: Int64; var deleted: Bool; var dirty: Bool }
