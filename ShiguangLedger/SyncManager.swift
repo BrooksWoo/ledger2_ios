@@ -37,6 +37,8 @@ final class SyncManager {
 
     static func loggedIn() -> Bool { (ud.string(forKey: "token") ?? "").isEmpty == false }
     static func username() -> String { ud.string(forKey: "username") ?? "" }
+    /// 记住登录密码（本机明文保存，退出不清，方便下次直接登录；仅存本地 UserDefaults）
+    static func savedPwd() -> String { ud.string(forKey: "password") ?? "" }
     static func lastSync() -> Int64 { Int64(ud.double(forKey: "lastSync")) }
 
     struct Result { let ok: Bool; let msg: String }
@@ -55,6 +57,7 @@ final class SyncManager {
                    let token = data["token"] as? String {
                     ud.set(token, forKey: "token")
                     ud.set(user, forKey: "username")
+                    ud.set(pwd, forKey: "password")   // 记住账密，退出后门禁自动回填
                     // 登录成功立刻做首次同步
                     sync { r in cb(r) }
                 } else {
@@ -66,8 +69,7 @@ final class SyncManager {
     }
 
     static func logout() {
-        ud.removeObject(forKey: "token")
-        ud.removeObject(forKey: "username")
+        ud.removeObject(forKey: "token")      // 只清登录态；账密地址保留，下次门禁自动回填
         ud.removeObject(forKey: "lastSync")
     }
 

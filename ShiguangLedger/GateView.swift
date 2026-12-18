@@ -8,7 +8,7 @@ struct GateView: View {
     var store: Store
     @State private var base = SyncManager.configuredBase()
     @State private var user = SyncManager.username()
-    @State private var pwd = ""
+    @State private var pwd = SyncManager.savedPwd()   // 退出后回填上次的密码，无需重输
     @State private var tip = ""
     @State private var busy = false
 
