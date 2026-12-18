@@ -22,6 +22,10 @@ struct RootView: View {
                 NavBar(store: store, p: p)
             }
         }
+        // 启动门禁：未配置地址/未登录时全屏覆盖，必须登录后才进主界面（无关闭入口，不可跳过）
+        .fullScreenCover(isPresented: $store.needGate) {
+            GateView(store: store)
+        }
         // 记账抽屉
         .sheet(isPresented: $store.showAdd, onDismiss: { store.editing = nil }) {
             AddSheetView(store: store)

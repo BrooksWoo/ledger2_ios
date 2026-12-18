@@ -20,11 +20,8 @@ struct MeView: View {
     @State var catType = "expense"
     @State var sortMode = false
     @State var draggingIdx: Int? = nil
-    // 云同步
+    // 云同步（配置集中在启动门禁，设置页只读状态）
     @State var loggedIn = false
-    @State var syncUser = ""
-    @State var syncPwd = ""
-    @State var serverBase = ""     // 后端地址，用户自行配置，代码不内置
     @State var syncInfo = ""
     @State var syncing = false
     // 弹窗
@@ -455,94 +452,44 @@ struct MeView: View {
     var syncCard: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("云同步").font(.system(size: 13, weight: .bold)).foregroundColor(p.ink)
-            // 服务器地址：由用户自行填写并保存，App 不内置任何后端地址
-            TextField("服务器地址（如 http://你的域名:端口）", text: $serverBase)
-                .font(.system(size: 12)).autocapitalization(.none).disableAutocorrection(true)
-                .padding(12)
-                .background(RoundedRectangle(cornerRadius: 12).fill(p.soft))
-                .padding(.top, 10)
+            // 配置集中在启动门禁，设置页只显示登录状态 + 立即同步 + 退出（对齐安卓 PageMe）
+            if loggedIn {
+                Text(syncInfo).font(.system(size: 12)).foregroundColor(p.sub).padding(.top, 8)
+            } else {
+                Text("未登录 · 下次启动需配置云同步").font(.system(size: 12)).foregroundColor(p.sub).padding(.top, 8)
+            }
             HStack(spacing: 10) {
                 Button {
-                    Haptic.light(); saveServerBase()
+                    Haptic.light()
+                    syncing = true
+                    SyncManager.manual { r in
+                        syncing = false
+                        store.showToast(r.msg)
+                        if r.ok { store.refresh(); reload() }
+                    }
                 } label: {
-                    Text(SyncManager.configuredBase().isEmpty ? "保存服务器地址" : "✔ 服务器地址已保存（点击更新）")
-                        .font(.system(size: 12, weight: .bold)).foregroundColor(store.curColor)
-                        .lineLimit(1)
+                    Text(syncing ? "⟳ 同步中…" : "⟳ 立即同步")
+                        .font(.system(size: 13, weight: .bold)).foregroundColor(.white)
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .background(Capsule().fill(store.curColor))
                 }
-                if !SyncManager.configuredBase().isEmpty {
-                    Button {
-                        Haptic.light(); SyncManager.setBase(""); serverBase = ""
-                        store.showToast("服务器地址已清除")
-                    } label: {
-                        Text("清除").font(.system(size: 12)).foregroundColor(p.sub)
-                    }
+                Button {
+                    Haptic.light()
+                    SyncManager.logout()
+                    loggedIn = false
+                    store.showToast("已退出登录")
+                    reload()
+                    // 退出即回启动门禁，重新配置地址与账密
+                    store.showSettings = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { store.needGate = true }
+                } label: {
+                    Text("退出登录")
+                        .font(.system(size: 13, weight: .bold)).foregroundColor(p.sub)
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .background(Capsule().fill(p.soft))
                 }
-                Spacer(minLength: 0)
             }
-            .padding(.top, 6)
-            if !loggedIn {
-                TextField("用户名", text: $syncUser)
-                    .font(.system(size: 13)).autocapitalization(.none)
-                    .padding(12)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(p.soft))
-                    .padding(.top, 10)
-                SecureField("密码（注册需至少 6 位）", text: $syncPwd)
-                    .font(.system(size: 13))
-                    .padding(12)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(p.soft))
-                    .padding(.top, 8)
-                HStack(spacing: 10) {
-                    Button {
-                        Haptic.light(); auth(false)
-                    } label: {
-                        Text("登录")
-                            .font(.system(size: 13, weight: .bold)).foregroundColor(.white)
-                            .frame(maxWidth: .infinity).padding(.vertical, 12)
-                            .background(Capsule().fill(store.curColor))
-                    }
-                    Button {
-                        Haptic.light(); auth(true)
-                    } label: {
-                        Text("注册新账号")
-                            .font(.system(size: 13, weight: .bold)).foregroundColor(store.curColor)
-                            .frame(maxWidth: .infinity).padding(.vertical, 12)
-                            .background(Capsule().fill(p.soft))
-                    }
-                }
-                .padding(.top, 10)
-            } else {
-                Text(syncInfo).font(.system(size: 12)).foregroundColor(p.sub).padding(.top, 8)
-                HStack(spacing: 10) {
-                    Button {
-                        Haptic.light()
-                        syncing = true
-                        SyncManager.manual { r in
-                            syncing = false
-                            store.showToast(r.msg)
-                            if r.ok { store.refresh(); reload() }
-                        }
-                    } label: {
-                        Text(syncing ? "⟳ 同步中…" : "⟳ 立即同步")
-                            .font(.system(size: 13, weight: .bold)).foregroundColor(.white)
-                            .frame(maxWidth: .infinity).padding(.vertical, 12)
-                            .background(Capsule().fill(store.curColor))
-                    }
-                    Button {
-                        Haptic.light()
-                        SyncManager.logout()
-                        UserDefaults.standard.set(true, forKey: "userDidLogout") // 防止下次启动又自动登录
-                        loggedIn = false
-                        store.showToast("已退出登录")
-                        reload()
-                    } label: {
-                        Text("退出登录")
-                            .font(.system(size: 13, weight: .bold)).foregroundColor(p.sub)
-                            .frame(maxWidth: .infinity).padding(.vertical, 12)
-                            .background(Capsule().fill(p.soft))
-                    }
-                }
-                .padding(.top, 10)
-            }
+            .padding(.top, 10)
             Text("离线优先：断网照常记账，联网后自动同步。同一账号多设备共用一份账本。")
                 .font(.system(size: 11)).foregroundColor(p.sub).padding(.top, 10)
         }
@@ -634,7 +581,6 @@ struct MeView: View {
         let db = Db.shared
         name = db.userName()
         loggedIn = SyncManager.loggedIn()
-        if serverBase.isEmpty { serverBase = SyncManager.configuredBase() }
         syncInfo = loggedIn
             ? "账号 \(SyncManager.username()) · 上次同步 \(syncWhen())" : ""
         let all = db.records(store.bookId)
@@ -671,31 +617,7 @@ struct MeView: View {
         return f.string(from: d)
     }
 
-    // MARK: 操作
-
-    private func saveServerBase() {
-        let v = serverBase.trimmingCharacters(in: .whitespacesAndNewlines)
-        if v.isEmpty { store.showToast("请先填写服务器地址"); return }
-        SyncManager.setBase(v)
-        store.showToast("服务器地址已保存")
-    }
-
-    private func auth(_ reg: Bool) {
-        let u = syncUser.trimmingCharacters(in: .whitespaces)
-        let pwd = syncPwd
-        if SyncManager.configuredBase().isEmpty { store.showToast("请先配置并保存服务器地址"); return }
-        if u.isEmpty || pwd.isEmpty { store.showToast("请输入用户名和密码"); return }
-        store.showToast(reg ? "注册中…" : "登录中…")
-        SyncManager.login(u, pwd, register: reg) { r in
-            if r.ok {
-                UserDefaults.standard.set(false, forKey: "userDidLogout") // 重新登录，恢复自动同步
-                reload(); store.refresh()
-                store.showToast(r.msg.isEmpty ? "成功" : r.msg)
-            } else {
-                store.showToast(r.msg)
-            }
-        }
-    }
+    // MARK: 操作（登录/配置已移入启动门禁 GateView）
 
     private func saveBudget() {
         let v = Double(budgetInput) ?? 0

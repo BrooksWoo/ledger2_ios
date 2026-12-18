@@ -19,6 +19,7 @@
 		AA0000011A0000010000000A /* MeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000021A0000010000000A /* MeView.swift */; };
 		AA0000011A0000010000000B /* AddSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000021A0000010000000B /* AddSheetView.swift */; };
 		AA0000011A0000010000000C /* BookDrawerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000021A0000010000000C /* BookDrawerView.swift */; };
+		AA0000011A0000010000000E /* GateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000021A0000010000000E /* GateView.swift */; };
 		AA0000011A0000010000000D /* Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = AA0000021A0000010000000D /* Info.plist */; };
 /* End PBXBuildFile section */
 
@@ -36,6 +37,7 @@
 		AA0000021A0000010000000A /* MeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeView.swift; sourceTree = "<group>"; };
 		AA0000021A0000010000000B /* AddSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddSheetView.swift; sourceTree = "<group>"; };
 		AA0000021A0000010000000C /* BookDrawerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookDrawerView.swift; sourceTree = "<group>"; };
+		AA0000021A0000010000000E /* GateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GateView.swift; sourceTree = "<group>"; };
 		AA0000021A0000010000000D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -73,6 +75,7 @@
 				AA0000021A0000010000000A /* MeView.swift */,
 				AA0000021A0000010000000B /* AddSheetView.swift */,
 				AA0000021A0000010000000C /* BookDrawerView.swift */,
+				AA0000021A0000010000000E /* GateView.swift */,
 				AA0000021A0000010000000D /* Info.plist */,
 			);
 			path = ShiguangLedger;
@@ -166,6 +169,7 @@
 				AA0000011A0000010000000A /* MeView.swift in Sources */,
 				AA0000011A0000010000000B /* AddSheetView.swift in Sources */,
 				AA0000011A0000010000000C /* BookDrawerView.swift in Sources */,
+				AA0000011A0000010000000E /* GateView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

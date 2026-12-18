@@ -17,6 +17,8 @@ final class Store: ObservableObject {
     @Published var editing: Rec? = nil
     /// toast 文案
     @Published var toast: String? = nil
+    /// 启动门禁：未配置服务器地址或未登录时为 true，强制全屏配置后才能进主界面
+    @Published var needGate = false
 
     private init() {
         let d = UserDefaults.standard
@@ -27,6 +29,7 @@ final class Store: ObservableObject {
         // 用启动参数传账号密码，让云端模拟器自动登录拉取真实账本后截图。
         let args = CommandLine.arguments
         if args.contains("-ciSnapshot") {
+            needGate = false   // 截图模式不弹门禁，避免遮住要截的页面
             func arg(_ key: String) -> String? {
                 guard let i = args.firstIndex(of: key), i + 1 < args.count else { return nil }
                 return args[i + 1]
@@ -40,9 +43,10 @@ final class Store: ObservableObject {
             // 指定初始页：0=时光 1=统计
             if let pg = arg("-ciPage"), let n = Int(pg), n == 0 || n == 1 { page = n }
         } else {
-            // 已登录且配置过服务器：静默同步。账号密码与服务器地址均由用户在设置页配置，
-            // 代码里不再内置任何账号或地址；未配置则完全离线使用。
-            if SyncManager.loggedIn() && SyncManager.hasBase() {
+            // 启动门禁：没有服务器地址或没有登录态 → 强制全屏门禁，用户必须配置并登录。
+            // 地址/账密全部由用户在门禁填写，代码不内置任何账号或地址。
+            needGate = !SyncManager.hasBase() || !SyncManager.loggedIn()
+            if !needGate {
                 SyncManager.auto { [weak self] in self?.refresh() }
             }
         }
