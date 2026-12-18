@@ -19,23 +19,23 @@ echo "==> 清理旧产物"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
-echo "==> 构建 Simulator 通用版做快速自检（可选，失败即暴露 Swift 编译错误）"
-# 仅编译检查，不签名；用 generic iOS 设备目标保证真机架构 arm64
+echo "==> 构建真机 arm64 版（关闭签名，暴露 Swift 编译错误）"
+# 注意：用 -target 时不能配 -derivedDataPath（xcodebuild 要求它必须与 -scheme 同用），
+# 改用 SYMROOT 指定产物目录，无需 shared scheme。
 xcodebuild -project "$PROJECT" \
   -target "$TARGET" \
   -configuration "$CONFIG" \
   -sdk iphoneos \
-  -destination 'generic/platform=iOS' \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-  -derivedDataPath "$OUT/derivedData" \
+  SYMROOT="$OUT/symroot" \
   build
 
 echo "==> 定位 .app"
-if [ ! -d "$OUT/derivedData/Build/Products/$CONFIG-iphoneos/$TARGET.app" ]; then
+APP="$OUT/symroot/$CONFIG-iphoneos/$TARGET.app"
+if [ ! -d "$APP" ]; then
   echo "!! 找不到构建产物 .app，构建失败"
   exit 1
 fi
-APP="$OUT/derivedData/Build/Products/$CONFIG-iphoneos/$TARGET.app"
 
 echo "==> 打包为 unsigned IPA"
 rm -rf "$OUT/Payload"
