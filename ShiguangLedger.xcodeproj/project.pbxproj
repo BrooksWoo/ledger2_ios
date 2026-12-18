@@ -20,6 +20,7 @@
 		AA0000011A0000010000000B /* AddSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000021A0000010000000B /* AddSheetView.swift */; };
 		AA0000011A0000010000000C /* BookDrawerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000021A0000010000000C /* BookDrawerView.swift */; };
 		AA0000011A0000010000000E /* GateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000021A0000010000000E /* GateView.swift */; };
+		AA0000011A00000100000010 /* UpdateManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000021A00000100000010 /* UpdateManager.swift */; };
 		AA0000011A0000010000000D /* Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = AA0000021A0000010000000D /* Info.plist */; };
 		AA0000011A0000010000000F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA0000021A0000010000000F /* Assets.xcassets */; };
 /* End PBXBuildFile section */
@@ -39,6 +40,7 @@
 		AA0000021A0000010000000B /* AddSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddSheetView.swift; sourceTree = "<group>"; };
 		AA0000021A0000010000000C /* BookDrawerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookDrawerView.swift; sourceTree = "<group>"; };
 		AA0000021A0000010000000E /* GateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GateView.swift; sourceTree = "<group>"; };
+		AA0000021A00000100000010 /* UpdateManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateManager.swift; sourceTree = "<group>"; };
 		AA0000021A0000010000000D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AA0000021A0000010000000F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -78,6 +80,7 @@
 				AA0000021A0000010000000B /* AddSheetView.swift */,
 				AA0000021A0000010000000C /* BookDrawerView.swift */,
 				AA0000021A0000010000000E /* GateView.swift */,
+				AA0000021A00000100000010 /* UpdateManager.swift */,
 				AA0000021A0000010000000F /* Assets.xcassets */,
 				AA0000021A0000010000000D /* Info.plist */,
 			);
@@ -174,6 +177,7 @@
 				AA0000011A0000010000000B /* AddSheetView.swift in Sources */,
 				AA0000011A0000010000000C /* BookDrawerView.swift in Sources */,
 				AA0000011A0000010000000E /* GateView.swift in Sources */,
+				AA0000011A00000100000010 /* UpdateManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -236,7 +240,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShiguangLedger/Info.plist;
@@ -246,7 +250,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.shiguang.ledger.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -260,7 +264,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShiguangLedger/Info.plist;
@@ -270,7 +274,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.shiguang.ledger.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

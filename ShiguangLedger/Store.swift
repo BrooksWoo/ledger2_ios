@@ -48,6 +48,8 @@ final class Store: ObservableObject {
             needGate = !SyncManager.hasBase() || !SyncManager.loggedIn()
             if !needGate {
                 SyncManager.auto { [weak self] in self?.refresh() }
+                // 启动静默检查更新（6 小时内一次，有新版才 toast 提示）
+                UpdateManager.autoCheckIfNeeded { [weak self] msg in self?.showToast(msg) }
             }
         }
     }

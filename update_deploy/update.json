@@ -1,0 +1,6 @@
+{
+  "version": "1.1",
+  "build": 2,
+  "ipa": "http://118.25.45.185:8083/ShiguangLedger_unsigned.ipa",
+  "notes": "新增应用内检查更新；修复若干问题。"
+}

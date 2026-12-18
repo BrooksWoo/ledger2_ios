@@ -30,6 +30,13 @@ struct MeView: View {
     @State var chgNew = ""
     @State var chgConfirm = ""
     @State var chgBusy = false
+    // 应用内自更新
+    @State var updateInfo: UpdateManager.VersionInfo? = nil
+    @State var updateMsg = ""
+    @State var checkingUpdate = false
+    @State var showUpdate = false
+    @State var showUpdateUrl = false
+    @State var updateUrlInput = ""
     // 弹窗
     @State var shareItems: [Any]? = nil
     @State var showClearConfirm = false
@@ -68,6 +75,7 @@ struct MeView: View {
                     bookCard
                     catCard
                     syncCard
+                    updateCard
                     dataCard
                 }
                 .padding(16)
@@ -80,6 +88,8 @@ struct MeView: View {
             if let items = shareItems { ShareSheet(items: items) }
         }
         .sheet(isPresented: $showChangePwd) { changePwdSheet }
+        .sheet(isPresented: $showUpdate) { updateSheet }
+        .sheet(isPresented: $showUpdateUrl) { updateUrlSheet }
         .alert(isPresented: $showClearConfirm) {
             Alert(title: Text("清空所有数据"),
                   message: Text("确定清空所有账本、账单和预算？\n此操作不可恢复，建议先导出 CSV 备份。\n已登录云同步时云端数据也会一并清空。"),
@@ -512,6 +522,50 @@ struct MeView: View {
         .cardBg(p)
     }
 
+    // MARK: 检查更新卡
+
+    var updateCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("检查更新").font(.system(size: 13, weight: .bold)).foregroundColor(p.ink)
+            Text("当前版本 v\(UpdateManager.appVersion) (\(UpdateManager.appBuild)) · 巨魔安装可一键覆盖升级")
+                .font(.system(size: 11)).foregroundColor(p.sub).padding(.top, 8)
+            HStack(spacing: 10) {
+                Button {
+                    Haptic.light(); doCheckUpdate()
+                } label: {
+                    Text(checkingUpdate ? "⟳ 检查中…" : "检查更新")
+                        .font(.system(size: 13, weight: .bold)).foregroundColor(.white)
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .background(Capsule().fill(store.curColor))
+                }
+                .disabled(checkingUpdate)
+                Button {
+                    Haptic.light(); updateUrlInput = UpdateManager.configuredURL(); showUpdateUrl = true
+                } label: {
+                    Text("更新地址")
+                        .font(.system(size: 13, weight: .bold)).foregroundColor(p.sub)
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .background(Capsule().fill(p.soft))
+                }
+            }
+            .padding(.top, 10)
+            Text("首次使用需在 TrollStore 设置里开启 URL Scheme，之后点更新即可覆盖安装，账本数据保留。")
+                .font(.system(size: 11)).foregroundColor(p.sub2).padding(.top, 10)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardBg(p)
+    }
+
+    private func doCheckUpdate() {
+        checkingUpdate = true
+        UpdateManager.check { r in
+            checkingUpdate = false
+            updateMsg = r.msg
+            if r.ok && r.hasUpdate { updateInfo = r.info; showUpdate = true }
+            else { store.showToast(r.msg) }
+        }
+    }
+
     // MARK: 修改密码弹层
     var changePwdSheet: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -542,6 +596,77 @@ struct MeView: View {
                         .background(Capsule().fill(store.curColor))
                 }
                 .disabled(chgBusy)
+            }
+            .padding(.top, 18)
+        }
+        .padding(20)
+        .background(p.card)
+    }
+
+    // MARK: 更新提示弹层
+    var updateSheet: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("发现新版本").font(.system(size: 17, weight: .bold)).foregroundColor(p.ink)
+            Text("v\(updateInfo?.version ?? "")  ·  当前 v\(UpdateManager.appVersion)")
+                .font(.system(size: 13)).foregroundColor(store.curColor).padding(.top, 8)
+            if let notes = updateInfo?.notes, !notes.isEmpty {
+                Text(notes).font(.system(size: 12)).foregroundColor(p.sub).padding(.top, 10)
+            }
+            Text("点「立即更新」会跳转到 TrollStore（巨魔）自动下载并安装，账本数据保留。请先在巨魔设置里开启 URL Scheme。")
+                .font(.system(size: 11)).foregroundColor(p.sub2).padding(.top, 12)
+            HStack(spacing: 10) {
+                Button { Haptic.light(); showUpdate = false } label: {
+                    Text("稍后").font(.system(size: 13, weight: .bold)).foregroundColor(p.sub)
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .background(Capsule().fill(p.soft))
+                }
+                Button { Haptic.light(); doInstallUpdate() } label: {
+                    Text("立即更新").font(.system(size: 13, weight: .bold)).foregroundColor(.white)
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .background(Capsule().fill(store.curColor))
+                }
+            }
+            .padding(.top, 18)
+        }
+        .padding(20)
+        .background(p.card)
+    }
+
+    private func doInstallUpdate() {
+        guard let info = updateInfo else { return }
+        UpdateManager.install(info) { ok, msg in
+            store.showToast(msg)
+            if ok { showUpdate = false }
+        }
+    }
+
+    // MARK: 更新地址设置弹层
+    var updateUrlSheet: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("更新地址").font(.system(size: 17, weight: .bold)).foregroundColor(p.ink)
+            Text("填写 update.json 的完整地址（留空则自动用云同步地址推导：<服务器>/ledger/update.json）")
+                .font(.system(size: 11)).foregroundColor(p.sub).padding(.top, 6)
+            TextField("https://example.com/ledger/update.json", text: $updateUrlInput)
+                .font(.system(size: 13)).padding(12)
+                .background(RoundedRectangle(cornerRadius: 12).fill(p.soft)).padding(.top, 14)
+            Text("当前生效：" + UpdateManager.resolvedURL())
+                .font(.system(size: 10)).foregroundColor(p.sub2).padding(.top, 8)
+            HStack(spacing: 10) {
+                Button { Haptic.light(); showUpdateUrl = false } label: {
+                    Text("取消").font(.system(size: 13, weight: .bold)).foregroundColor(p.sub)
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .background(Capsule().fill(p.soft))
+                }
+                Button {
+                    Haptic.light()
+                    UpdateManager.setURL(updateUrlInput)
+                    store.showToast("更新地址已保存")
+                    showUpdateUrl = false
+                } label: {
+                    Text("保存").font(.system(size: 13, weight: .bold)).foregroundColor(.white)
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .background(Capsule().fill(store.curColor))
+                }
             }
             .padding(.top, 18)
         }
