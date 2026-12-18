@@ -108,9 +108,9 @@ struct AddSheetView: View {
                                 catList
                             }
                         }
-                        .frame(width: (g.size.width - 10) * 0.3)
+                        .frame(width: (g.size.width - 10) * 0.36)
                         keypad
-                            .frame(width: (g.size.width - 10) * 0.7)
+                            .frame(width: (g.size.width - 10) * 0.64)
                     }
                 }
                 .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 6)
@@ -160,10 +160,10 @@ struct AddSheetView: View {
         return Button {
             Haptic.light(); selCat = c.id
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 4) {
                 Text(c.icon)
-                    .font(.system(size: 15))
-                    .frame(width: 34, height: 34)
+                    .font(.system(size: 13))
+                    .frame(width: 26, height: 26)
                     .background(Circle().fill(Color(androidAA: c.color).opacity(on ? 0.85 : 0.13)))
                 Text(c.name)
                     .font(.system(size: 13, weight: on ? .bold : .regular))
@@ -175,7 +175,7 @@ struct AddSheetView: View {
                     .foregroundColor(p.sub2.opacity(0.6))
                     .padding(.trailing, 2)
             }
-            .padding(.horizontal, 6).padding(.vertical, 5)
+            .padding(.horizontal, 4).padding(.vertical, 5)
             .opacity(draggingIdx == i ? 0.4 : 1)
         }
     }
