@@ -33,3 +33,30 @@ workflows:
         script: ./build_screenshots.sh
     artifacts:
       - build_shots/*.png
+
+  # 浏览器里直接操作 App（能点击/滑动），比静态截图更直观。
+  # 关键：App Preview 只接受 targeting iPhoneSimulator 的 .app，真机 arm64 IPA 不能用。
+  # 构建成功后在该 build 的 Artifacts 里，ShiguangLedger.app 旁会出现 Quick Launch 按钮。
+  ios-app-preview:
+    name: 拾光记账 - App Preview 浏览器模拟器（可交互）
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      # 必须钉 16.4：Xcode 27+ 拒绝本工程的 iOS 14.0 部署目标
+      xcode: 16.4
+    scripts:
+      - name: 构建 iOS 模拟器版 .app
+        script: |
+          echo "==> commit: $(git rev-parse HEAD 2>/dev/null || echo unknown)"
+          echo "==> 提交说明: $(git log -1 --pretty=%s 2>/dev/null || echo unknown)"
+          xcodebuild build \
+            -project ShiguangLedger.xcodeproj \
+            -target ShiguangLedger \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            ONLY_ACTIVE_ARCH=NO \
+            SYMROOT="$CM_BUILD_DIR/build/sim" \
+            build
+    artifacts:
+      - build/sim/Debug-iphonesimulator/ShiguangLedger.app
