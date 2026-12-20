@@ -13,11 +13,11 @@ struct Rec: Identifiable { var id: Int64; var bookId: Int64; var type: String; v
 struct Cat { var id: String; var type: String; var name: String; var icon: String; var color: String; var sort: Int; var common: Int = 1 }
 struct Acc: Identifiable { var id: Int64; var name: String; var icon: String; var kind: String; var refBookId: Int64; var value: Double; var sort: Int }
 
-/// 资产腾挪：理财投入(sn05 支出)/理财赎回本金(in04 收入)。
+/// 资产腾挪：理财投入(sn05 支出)/理财赎回本金(in04 收入)/孩子存款(sn07 支出)。
 /// 钱只是换个地方放，不算真实收支；利息收益(in03)仍算真实收入。
 /// 仅用于收支统计展示过滤，不改任何账目数据（对照 Android Db.isAssetMove）。
 func isAssetMove(_ r: Rec) -> Bool {
-    return r.catId == "sn05" || r.catId == "in04"
+    return r.catId == "sn05" || r.catId == "in04" || r.catId == "sn07"
 }
 
 // MARK: - SQLite 数据层（表结构对照 Android v4：uid / updated_at / deleted / dirty 同步列）
