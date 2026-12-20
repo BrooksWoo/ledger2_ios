@@ -7,6 +7,9 @@ struct AssetsView: View {
     @Environment(\.colorScheme) var cs
     var store: Store
 
+    /// 房子总价标注（约215万）。仅展示标注，不计入净资产——净资产口径维持"资产−负债"，房产估值仍为0。
+    let houseTotal = 2156350.0
+
     @State var accounts: [Acc] = []
     @State var transfers: [Rec] = []
     @State var totalTransfers = 0
@@ -15,6 +18,7 @@ struct AssetsView: View {
 
     var assetAccounts: [Acc] { accounts.filter { $0.kind != "debt" } }
     var debtAccounts: [Acc] { accounts.filter { $0.kind == "debt" } }
+    func isHouse(_ a: Acc) -> Bool { a.name.contains("房产") }
 
     // 弹窗状态
     @State var editAcc: Acc? = nil
@@ -22,6 +26,7 @@ struct AssetsView: View {
     @State var flowsAcc: Acc? = nil
     @State var detailRec: Rec? = nil
     @State var delRec: Rec? = nil
+    @State var showHouseDetail = false
 
     var p: Palette { Palette(cs == .dark) }
 
@@ -32,15 +37,13 @@ struct AssetsView: View {
                 .font(.system(size: 13, weight: .bold)).foregroundColor(p.sub)
                 .padding(.bottom, 4)
             ForEach(assetAccounts, id: \.id) { a in
-                accountCard(a)
+                if isHouse(a) { houseCard(a) } else { accountCard(a) }
             }
             if !debtAccounts.isEmpty {
                 Text("负债")
                     .font(.system(size: 13, weight: .bold)).foregroundColor(p.sub)
                     .padding(.top, 12).padding(.bottom, 4)
-                ForEach(debtAccounts, id: \.id) { a in
-                    accountCard(a)
-                }
+                houseDebtSummary
             }
             Text("转账明细")
                 .font(.system(size: 13, weight: .bold)).foregroundColor(p.sub)
@@ -71,6 +74,13 @@ struct AssetsView: View {
         // 账户流水明细
         .sheet(item: $flowsAcc, onDismiss: { reload() }) { a in
             FlowsSheet(store: store, acc: a)
+        }
+        // 房产负债明细
+        .sheet(isPresented: $showHouseDetail) {
+            HouseDetailSheet(store: store, houseTotal: houseTotal, totalDebt: totalDebt, debtAccounts: debtAccounts)
+                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(BlurBackdrop().ignoresSafeArea())
         }
         // 转账明细弹窗
         .sheet(item: $detailRec) { r in
@@ -119,6 +129,56 @@ struct AssetsView: View {
 
     private func bookName(_ a: Acc) -> String {
         Db.shared.book(a.refBookId)?.name ?? "账本"
+    }
+
+    // MARK: 房产专项卡（房子为主体：标注总价 + 现欠，不计入净资产）
+
+    func houseCard(_ a: Acc) -> some View {
+        Button {
+            Haptic.light(); showHouseDetail = true
+        } label: {
+            HStack {
+                IconDot(text: a.icon, bg: p.soft)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(a.name).font(.system(size: 15, weight: .bold)).foregroundColor(p.ink)
+                    Text("总价约215万 · 现欠 \(fmt(totalDebt))")
+                        .font(.system(size: 11)).foregroundColor(p.sub2)
+                    Text("点击查看房产负债明细").font(.system(size: 10)).foregroundColor(p.sub2)
+                }
+                .padding(.leading, 12).padding(.trailing, 8)
+                Spacer(minLength: 0)
+                Text("≈\(fmt(houseTotal))").font(.system(size: 16, weight: .bold)).foregroundColor(p.ink)
+            }
+            .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 14)
+            .background(RoundedRectangle(cornerRadius: 14).fill(p.card)
+                .shadow(color: Color.black.opacity(0.06), radius: 2, y: 1))
+        }
+        .padding(.top, 8)
+    }
+
+    // MARK: 买房负债汇总条（合并三个对象账户）
+
+    var houseDebtSummary: some View {
+        Button {
+            Haptic.light(); showHouseDetail = true
+        } label: {
+            HStack {
+                IconDot(text: "🏠", bg: p.soft)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("买房负债").font(.system(size: 15, weight: .bold)).foregroundColor(p.ink)
+                    Text("欠父母+慧慧 · 点击查看还款明细")
+                        .font(.system(size: 11)).foregroundColor(p.sub2)
+                }
+                .padding(.leading, 12).padding(.trailing, 8)
+                Spacer(minLength: 0)
+                Text(totalDebt <= 0.01 ? "已还清" : fmt(totalDebt))
+                    .font(.system(size: 16, weight: .bold)).foregroundColor(p.income)
+            }
+            .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 14)
+            .background(RoundedRectangle(cornerRadius: 14).fill(p.card)
+                .shadow(color: Color.black.opacity(0.06), radius: 2, y: 1))
+        }
+        .padding(.top, 8)
     }
 
     // MARK: 账户卡
@@ -568,5 +628,95 @@ struct TransferDetailInline: View {
         .padding(22)
         .background(RoundedRectangle(cornerRadius: 22).fill(p.card))
         .padding(.horizontal, 24).padding(.top, 60)
+    }
+}
+
+// MARK: - 房产负债明细弹窗（以房子为主体：总价/已还/现欠 + 还款流水）
+
+struct HouseDetailSheet: View {
+    @Environment(\.colorScheme) var cs
+    var store: Store
+    var houseTotal: Double
+    var totalDebt: Double
+    var debtAccounts: [Acc]
+
+    var p: Palette { Palette(cs == .dark) }
+
+    /// 还款流水：所有 debt 账户的转入（accTo=debt）按日期倒序
+    private var repayFlows: [(date: String, name: String, note: String, amount: Double)] {
+        let db = Db.shared
+        let names = Dictionary(uniqueKeysWithValues: debtAccounts.map { ($0.id, $0.name) })
+        var out: [(String, String, String, Double)] = []
+        for a in debtAccounts {
+            for r in db.transfersOf(a.id, 200) where r.accTo == a.id {
+                out.append((r.date, names[a.id] ?? "负债", r.note, r.amount))
+            }
+        }
+        out.sort { $0.0 > $1.0 }
+        return out.map { (date: $0.0, name: $0.1, note: $0.2, amount: $0.3) }
+    }
+
+    private var origBorrow: Double { debtAccounts.reduce(0) { $0 + abs($1.value) } }
+    private var repaid: Double {
+        let db = Db.shared
+        return debtAccounts.reduce(0) { s, a in
+            let bal = db.accBalance(a)
+            return s + max(0, bal - min(0, a.value))
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("🏠 北京房产").font(.system(size: 17, weight: .bold)).foregroundColor(p.ink)
+            Text("房子总价约 \(fmt(houseTotal))（标注，不计入净资产）")
+                .font(.system(size: 12)).foregroundColor(p.sub).padding(.top, 4)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("初始借款  \(fmt(origBorrow))").font(.system(size: 12)).foregroundColor(p.ink2)
+                Text("累计还款  \(fmt(repaid))").font(.system(size: 12)).foregroundColor(p.expense)
+                Text("现欠  \(fmt(totalDebt))").font(.system(size: 15, weight: .bold)).foregroundColor(p.income)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 12).fill(p.soft))
+            .padding(.top, 12)
+
+            Text("还款明细").font(.system(size: 13, weight: .bold)).foregroundColor(p.sub)
+                .padding(.top, 14).padding(.bottom, 4)
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 6) {
+                    if repayFlows.isEmpty {
+                        Text("暂无还款记录").font(.system(size: 12)).foregroundColor(p.sub2)
+                            .frame(maxWidth: .infinity).padding(.vertical, 10)
+                    }
+                    ForEach(repayFlows, id: \.date) { f in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("还给 \(f.name)\(f.note.isEmpty ? "" : " · \(f.note)")")
+                                    .font(.system(size: 12, weight: .bold)).foregroundColor(p.ink).lineLimit(1)
+                                Text(f.date).font(.system(size: 10)).foregroundColor(p.sub2)
+                            }
+                            Spacer(minLength: 6)
+                            Text(fmt(f.amount)).font(.system(size: 13, weight: .bold)).foregroundColor(p.expense)
+                        }
+                        .padding(10)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(p.soft))
+                    }
+                }
+            }
+
+            Button {
+                store.refresh()
+            } label: {
+                Text("关闭").font(.system(size: 14, weight: .bold)).foregroundColor(.white)
+                    .frame(maxWidth: .infinity).padding(.vertical, 12)
+                    .background(RoundedRectangle(cornerRadius: 22).fill(store.curColor))
+            }
+            .padding(.top, 12)
+        }
+        .padding(22)
+        .background(RoundedRectangle(cornerRadius: 22).fill(p.card))
+        .padding(.top, 80)
     }
 }
