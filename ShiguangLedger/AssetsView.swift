@@ -11,6 +11,10 @@ struct AssetsView: View {
     @State var transfers: [Rec] = []
     @State var totalTransfers = 0
     @State var totalAssets = 0.0
+    @State var totalDebt = 0.0
+
+    var assetAccounts: [Acc] { accounts.filter { $0.kind != "debt" } }
+    var debtAccounts: [Acc] { accounts.filter { $0.kind == "debt" } }
 
     // 弹窗状态
     @State var editAcc: Acc? = nil
@@ -24,11 +28,19 @@ struct AssetsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             heroCard
-            Text("账户")
+            Text("资产")
                 .font(.system(size: 13, weight: .bold)).foregroundColor(p.sub)
                 .padding(.bottom, 4)
-            ForEach(accounts, id: \.id) { a in
+            ForEach(assetAccounts, id: \.id) { a in
                 accountCard(a)
+            }
+            if !debtAccounts.isEmpty {
+                Text("负债")
+                    .font(.system(size: 13, weight: .bold)).foregroundColor(p.sub)
+                    .padding(.top, 12).padding(.bottom, 4)
+                ForEach(debtAccounts, id: \.id) { a in
+                    accountCard(a)
+                }
             }
             Text("转账明细")
                 .font(.system(size: 13, weight: .bold)).foregroundColor(p.sub)
@@ -88,12 +100,12 @@ struct AssetsView: View {
 
     var heroCard: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("资产总览")
+            Text("净资产")
                 .font(.system(size: 15, weight: .bold)).foregroundColor(.white)
-            Text(fmt(totalAssets))
+            Text(fmt(totalAssets - totalDebt))
                 .font(.system(size: 30, weight: .bold)).foregroundColor(.white)
                 .padding(.top, 6)
-            Text("含房产与理财估值 · 点击账户可调整")
+            Text("资产 \(fmt(totalAssets))  −  负债 \(fmt(totalDebt))")
                 .font(.system(size: 11)).foregroundColor(Color.white.opacity(0.70))
                 .padding(.top, 4)
         }
@@ -113,14 +125,20 @@ struct AssetsView: View {
 
     func accountCard(_ a: Acc) -> some View {
         let bal = Db.shared.accBalance(a)
+        let debt = a.kind == "debt"
+        let owe = abs(bal)
         let sub: String
-        if a.kind == "book" {
+        if debt {
+            sub = "欠款 · 点击看还款明细"
+        } else if a.kind == "book" {
             sub = "自动 · 跟随「\(bookName(a))」账本"
         } else if a.refBookId > 0 {
             sub = "估值 · 关联「\(bookName(a))」账本"
         } else {
             sub = "估值 · 点击调整"
         }
+        let balText = debt ? (owe <= 0.01 ? "已还清" : "欠款 \(fmt(owe))") : fmt(bal)
+        let balColor = debt ? (owe <= 0.01 ? p.expense : p.income) : p.ink
         return Button {
             Haptic.light()
             if a.kind == "manual" {
@@ -138,7 +156,7 @@ struct AssetsView: View {
                 }
                 .padding(.leading, 12).padding(.trailing, 8)
                 Spacer(minLength: 0)
-                Text(fmt(bal)).font(.system(size: 16, weight: .bold)).foregroundColor(p.ink)
+                Text(balText).font(.system(size: 16, weight: .bold)).foregroundColor(balColor)
             }
             .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 14)
             .background(RoundedRectangle(cornerRadius: 14).fill(p.card)
@@ -239,7 +257,8 @@ struct AssetsView: View {
         accounts = db.accounts()
         transfers = db.transfers(50)
         totalTransfers = db.transferCount()
-        totalAssets = accounts.reduce(0) { $0 + db.accBalance($1) }
+        totalAssets = accounts.filter { $0.kind != "debt" }.reduce(0) { $0 + db.accBalance($1) }
+        totalDebt = accounts.filter { $0.kind == "debt" }.reduce(0) { $0 + abs(db.accBalance($1)) }
     }
 }
 
