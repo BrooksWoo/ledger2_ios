@@ -22,8 +22,12 @@ final class Store: ObservableObject {
 
     private init() {
         let d = UserDefaults.standard
-        let v = Int64(d.integer(forKey: "bookId"))
-        bookId = v == 0 ? 1 : v
+        // 记住账本 uid（不再写死 id=1）；兼容旧版只存了 id 的情况
+        if let uid = d.string(forKey: "bookUid"), !uid.isEmpty, let b = Db.shared.books().first(where: { $0.uid == uid }) {
+            bookId = b.id
+        } else {
+            bookId = Db.shared.mainBook()?.id ?? 0
+        }
 
         // CI 截图模式：仅当启动参数含 -ciSnapshot 时生效，正常启动不受影响。
         // 用启动参数传账号密码，让云端模拟器自动登录拉取真实账本后截图。
@@ -56,9 +60,13 @@ final class Store: ObservableObject {
 
     func setBookId(_ id: Int64) {
         bookId = id
-        UserDefaults.standard.set(id, forKey: "bookId")
+        if let uid = Db.shared.book(id)?.uid {
+            UserDefaults.standard.set(uid, forKey: "bookUid")
+        }
         refresh()
     }
+    /// 是否日常主账本（kind=daily，数据驱动）
+    func isMainBook() -> Bool { book()?.kind == "daily" }
 
     func refresh() { rev += 1 }
 

@@ -22,7 +22,8 @@ struct TimeView: View {
     @State var items: [TlItem] = []
     @State var empty = false
     // 头部统计：本年(主体) + 本月(次要) + 累计结余(右下角)
-    @State var balTxt = "¥0.00"     // 累计结余（全部流水口径，对账用）
+    @State var balTxt = "¥0.00"     // 右下角余额（主账本=汇总账户余额，其它账本=累计结余）
+    @State var balLabel = "累计结余" // 右下角余额标签
     @State var yInTxt = "¥0"        // 本年收入
     @State var yOutTxt = "¥0"       // 本年支出
     @State var yNetTxt = "¥0"       // 本年结余
@@ -179,11 +180,11 @@ struct TimeView: View {
                         .foregroundColor(.white)
                         .padding(.top, 3)
                 }
-                // 累计结余（右下角，全部流水口径）
+                // 右下角余额：主账本显示汇总账户余额，其它账本显示累计结余
                 HStack {
                     Spacer(minLength: 0)
                     VStack(alignment: .trailing, spacing: 1) {
-                        Text("累计结余").font(.system(size: 10)).foregroundColor(Color.white.opacity(0.70))
+                        Text(balLabel).font(.system(size: 10)).foregroundColor(Color.white.opacity(0.70))
                         Text(balTxt).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
                     }
                 }
@@ -320,9 +321,16 @@ struct TimeView: View {
         bookName = (bk?.name ?? "账本")
         let all = db.records(store.bookId)
 
-        // 累计结余：全部流水口径（现金余额，对账用），不受资产腾挪过滤影响
+        // 右下角余额：主账本(kind=daily)显示汇总账户余额（由账户配置推导），其它账本显示该账本累计结余
         var bal = 0.0
         for r in all { bal += r.type == "income" ? r.amount : -r.amount }
+        let sumAcc = db.summaryAccount(bk)   // fund + in_summary=1 + 汇总了该账本
+        if let sa = sumAcc {
+            bal = db.accBalance(sa)
+            balLabel = sa.name + "余额"
+        } else {
+            balLabel = "累计结余"
+        }
         balTxt = fmt(bal)
         // 本年 / 本月收支：过滤资产腾挪（理财投入/赎回本金），利息收益仍算收入
         let now = DUtil.nowYM()
@@ -362,9 +370,9 @@ struct TimeView: View {
 
         empty = all.isEmpty
 
-        // 时间轴 = 账本流水 + 全局转账（转账展示但不进收支统计）
+        // 时间轴 = 账本流水 + 全局转账（仅日常主账本显示转账，避免房产账重复）
         var tl = all
-        tl.append(contentsOf: db.transfers(500))
+        if bk?.kind == "daily" { tl.append(contentsOf: db.transfers(500)) }
         tl.sort { a, b in
             if a.date != b.date { return a.date > b.date }
             return a.id > b.id

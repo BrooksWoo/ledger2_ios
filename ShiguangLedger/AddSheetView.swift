@@ -257,9 +257,9 @@ struct AddSheetView: View {
 
     var accountPicker: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(pickFrom ? "转入哪个账户？" : "转到哪个账户？")
+            Text(pickFrom ? "从哪个账户转出？" : "转入哪个账户？")
                 .font(.system(size: 15, weight: .bold)).foregroundColor(p.ink)
-            ForEach(Db.shared.accounts()) { a in
+            ForEach(Db.shared.visibleAccounts()) { a in
                 Button {
                     Haptic.light()
                     if pickFrom { trFrom = a } else { trTo = a }

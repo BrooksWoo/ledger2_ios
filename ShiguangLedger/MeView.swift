@@ -106,7 +106,7 @@ struct MeView: View {
         }
         .alert(isPresented: Binding(get: { showAbout }, set: { showAbout = $0 })) {
             Alert(title: Text("关于 拾光记账"),
-                  message: Text("版本：iOS v1.0\n\n· 原生 SwiftUI + SQLite 实现，零第三方依赖\n· 与 Android 版同款数据结构，可云同步互通\n· 深色模式跟随系统设置\n· 数据存储于应用沙盒，重要账单请定期导出 CSV"),
+                  message: Text("版本：iOS v1.5\n\n· 原生 SwiftUI + SQLite 实现，零第三方依赖\n· 数据驱动：账本/分类/账户/统计口径全部来自数据，不写死\n· 与 Android 版同款数据结构，可云同步互通\n· 深色模式跟随系统设置\n· 数据存储于应用沙盒，重要账单请定期导出 CSV"),
                   dismissButton: .default(Text("好的")))
         }
         .alert(isPresented: Binding(get: { delBook != nil }, set: { if !$0 { delBook = nil } })) {

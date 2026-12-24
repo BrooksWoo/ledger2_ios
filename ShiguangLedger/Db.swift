@@ -5,22 +5,51 @@ import SQLite3
 // Swift 的 SQLite3 module 不会导入宏，需手动定义，否则 sqlite3_bind_text 编译不过。
 let SQLITE_TRANSIENT = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
-// MARK: - 数据模型（对照 Android Db.java 内部类）
+// MARK: - 数据模型（对照 Android Db.java v6 / 云端 shiguang_ledger）
+// 全部字段数据驱动：账本 kind、分类 stat_role、账户 group_code/value_mode/ref_book_uids 等。
 
-struct Book: Identifiable { var id: Int64; var name: String; var theme: Int; var budget: Double; var uid: String; var updatedAt: Int64; var deleted: Bool; var dirty: Bool }
-struct Rec: Identifiable { var id: Int64; var bookId: Int64; var type: String; var catId: String; var amount: Double; var date: String; var note: String; var accFrom: Int64; var accTo: Int64
-            var uid: String = ""; var updatedAt: Int64 = 0; var deleted: Bool = false; var dirty: Bool = false; var created: Int64 = 0 }
-struct Cat { var id: String; var type: String; var name: String; var icon: String; var color: String; var sort: Int; var common: Int = 1 }
-struct Acc: Identifiable { var id: Int64; var name: String; var icon: String; var kind: String; var refBookId: Int64; var value: Double; var sort: Int }
-
-/// 资产腾挪：理财投入(sn05 支出)/理财赎回本金(in04 收入)/孩子存款(sn07 支出)。
-/// 钱只是换个地方放，不算真实收支；利息收益(in03)仍算真实收入。
-/// 仅用于收支统计展示过滤，不改任何账目数据（对照 Android Db.isAssetMove）。
-func isAssetMove(_ r: Rec) -> Bool {
-    return r.catId == "sn05" || r.catId == "in04" || r.catId == "sn07"
+struct Book: Identifiable {
+    var id: Int64; var uid: String = ""; var name: String
+    var icon: String = "📒"; var kind: String = "custom"      // daily / property / child / custom
+    var theme: Int; var budget: Double; var sort: Int = 0
+    var updatedAt: Int64 = 0; var deleted: Bool = false; var dirty: Bool = false
+}
+struct Rec: Identifiable {
+    var id: Int64; var bookId: Int64; var type: String; var catId: String; var amount: Double
+    var date: String; var note: String; var accFrom: Int64; var accTo: Int64
+    var uid: String = ""; var updatedAt: Int64 = 0; var deleted: Bool = false; var dirty: Bool = false; var created: Int64 = 0
+}
+struct Cat {
+    var id: String; var type: String; var name: String; var icon: String; var color: String
+    var sort: Int; var common: Int = 1
+    var statRole: String = "real"   // real / asset / loan / opening / internal / unknown
+}
+struct Acc: Identifiable {
+    var id: Int64; var uid: String = ""; var name: String; var icon: String
+    var groupCode: String = "fund"       // fund / fixed / debt
+    var valueMode: String = "manual"     // ledger（按账本流水推导）/ manual（手工估值）
+    var refBookUids: String = ""          // 逗号分隔的账本 uid（现金=日常+太原+北京）
+    var value: Double; var showInAssets: Int = 1; var inSummary: Int = 0
+    var refAssetUid: String = ""; var note: String = ""; var sort: Int = 0
+    // --- 兼容旧页面代码的派生属性（不写死，全部从新字段推导） ---
+    var kind: String { groupCode }                       // 旧 kind=debt 判断继续可用
+    var refBookId: Int64 {                                // 旧单账本引用：取第一个账本 uid 对应的本地 id
+        guard let u = refBookUids.split(separator: ",").first, !u.isEmpty else { return 0 }
+        return Db.shared.idOfBook(uid: String(u))
+    }
 }
 
-// MARK: - SQLite 数据层（表结构对照 Android v4：uid / updated_at / deleted / dirty 同步列）
+/// 该分类是否「非真实收支」——完全由分类的 stat_role 决定（对照 Android Db.isAssetMove）
+func isAssetMove(_ r: Rec) -> Bool {
+    return Db.shared.statRole(r.catId) != "real"
+}
+
+/// 现金内部调拨（如售房款/购入房产等 cash_internal 分类）：不计入现金余额与真实收支，仅作资产台账展示
+func isCashInternal(_ r: Rec) -> Bool {
+    return Db.shared.statRole(r.catId) == "cash_internal"
+}
+
+// MARK: - SQLite 数据层（v6：与云端 shiguang_ledger 一致）
 
 final class Db {
     static let shared = Db()
@@ -31,8 +60,7 @@ final class Db {
         open()
         createTables()
         migrateBackfill()
-        seedCatsIfEmpty()
-        seedAccountsIfEmpty()
+        seedIfEmpty()
     }
     deinit { sqlite3_close(db) }
 
@@ -43,9 +71,7 @@ final class Db {
     }
 
     private func open() {
-        if sqlite3_open(dbPath(), &db) != SQLITE_OK {
-            NSLog("ledger: open db failed")
-        }
+        if sqlite3_open(dbPath(), &db) != SQLITE_OK { NSLog("ledger: open db failed") }
         sqlite3_exec(db, "PRAGMA journal_mode=WAL;", nil, nil, nil)
     }
 
@@ -63,7 +89,6 @@ final class Db {
         return sqlite3_step(stmt) == SQLITE_DONE
     }
 
-    /// 查询：每行为 [Any?]（String / Int64 / Double）
     func query(_ sql: String, _ args: [Any] = []) -> [[Any?]] {
         var out: [[Any?]] = []
         var stmt: OpaquePointer?
@@ -105,207 +130,149 @@ final class Db {
     }
 
     func lastId() -> Int64 { sqlite3_last_insert_rowid(db) }
-
     static func newUid() -> String { UUID().uuidString.lowercased() }
     static func now() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
-    private func s(_ row: [Any?], _ i: Int) -> String { (row[i] as? String) ?? "" }
-    private func l(_ row: [Any?], _ i: Int) -> Int64 {
+    static func s(_ row: [Any?], _ i: Int) -> String { (row[i] as? String) ?? "" }
+    static func l(_ row: [Any?], _ i: Int) -> Int64 {
         if let v = row[i] as? Int64 { return v }
         if let v = row[i] as? Double { return Int64(v) }
         return 0
     }
-    private func d(_ row: [Any?], _ i: Int) -> Double {
+    static func d(_ row: [Any?], _ i: Int) -> Double {
         if let v = row[i] as? Double { return v }
         if let v = row[i] as? Int64 { return Double(v) }
         return 0
     }
+    private func s(_ row: [Any?], _ i: Int) -> String { Db.s(row, i) }
+    private func l(_ row: [Any?], _ i: Int) -> Int64 { Db.l(row, i) }
+    private func d(_ row: [Any?], _ i: Int) -> Double { Db.d(row, i) }
 
-    // MARK: 建表（与 Android onCreate 完全一致）
+    private func hasColumn(_ table: String, _ col: String) -> Bool {
+        query("PRAGMA table_info(\(table))").contains { ($0[1] as? String) == col }
+    }
+
+    // MARK: 建表（v6：与 Android onCreate / 云端 shiguang_ledger 完全一致）
 
     private func createTables() {
         exec("""
-        CREATE TABLE IF NOT EXISTS BillsBook(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, theme INTEGER DEFAULT 0, budget REAL DEFAULT 0,
-        uid TEXT DEFAULT '', updated_at INTEGER DEFAULT 0, deleted INTEGER DEFAULT 0, dirty INTEGER DEFAULT 0)
+        CREATE TABLE IF NOT EXISTS BillsBook(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT DEFAULT '', name TEXT, icon TEXT DEFAULT '📒',
+        kind TEXT DEFAULT 'custom', theme INTEGER DEFAULT 0, budget REAL DEFAULT 0, sort INTEGER DEFAULT 0, updated_at INTEGER DEFAULT 0, deleted INTEGER DEFAULT 0, dirty INTEGER DEFAULT 0)
         """)
         exec("""
         CREATE TABLE IF NOT EXISTS BillsBookItem(id INTEGER PRIMARY KEY AUTOINCREMENT, bookId INTEGER, type TEXT, catId TEXT, amount REAL, date TEXT, note TEXT, created INTEGER, accFrom INTEGER DEFAULT 0, accTo INTEGER DEFAULT 0,
         uid TEXT DEFAULT '', updated_at INTEGER DEFAULT 0, deleted INTEGER DEFAULT 0, dirty INTEGER DEFAULT 0)
         """)
         exec("""
-        CREATE TABLE IF NOT EXISTS Category(id TEXT PRIMARY KEY, type TEXT, name TEXT, icon TEXT, color TEXT, sort INTEGER DEFAULT 0, common INTEGER DEFAULT 1,
+        CREATE TABLE IF NOT EXISTS Category(id TEXT PRIMARY KEY, type TEXT, name TEXT, icon TEXT, color TEXT, sort INTEGER DEFAULT 0, common INTEGER DEFAULT 1, stat_role TEXT DEFAULT 'real',
         uid TEXT DEFAULT '', updated_at INTEGER DEFAULT 0, deleted INTEGER DEFAULT 0, dirty INTEGER DEFAULT 0)
+        """)
+        exec("""
+        CREATE TABLE IF NOT EXISTS Accounts(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT DEFAULT '', name TEXT, icon TEXT,
+        group_code TEXT DEFAULT 'fund', value_mode TEXT DEFAULT 'manual', ref_book_uids TEXT DEFAULT '', value REAL DEFAULT 0,
+        show_in_assets INTEGER DEFAULT 1, in_summary INTEGER DEFAULT 0, ref_asset_uid TEXT DEFAULT '', note TEXT DEFAULT '', sort INTEGER DEFAULT 0,
+        updated_at INTEGER DEFAULT 0, deleted INTEGER DEFAULT 0, dirty INTEGER DEFAULT 0)
         """)
         exec("CREATE TABLE IF NOT EXISTS book_category_budget(bookId INTEGER, catId TEXT, amount REAL, PRIMARY KEY(bookId,catId))")
         exec("CREATE TABLE IF NOT EXISTS BillsUserInfo(id INTEGER PRIMARY KEY CHECK(id=1), name TEXT)")
         exec("CREATE TABLE IF NOT EXISTS Flash(msg TEXT, time INTEGER)")
-        exec("""
-        CREATE TABLE IF NOT EXISTS Accounts(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, icon TEXT, kind TEXT, refBookId INTEGER DEFAULT 0, value REAL DEFAULT 0, sort INTEGER DEFAULT 0,
-        uid TEXT DEFAULT '', updated_at INTEGER DEFAULT 0, deleted INTEGER DEFAULT 0, dirty INTEGER DEFAULT 0)
-        """)
-        if query("SELECT id FROM BillsBook LIMIT 1").isEmpty {
-            exec("INSERT INTO BillsBook(name,theme) VALUES('日常账本',0)")
-        }
-        if query("SELECT id FROM BillsUserInfo WHERE id=1").isEmpty {
-            exec("INSERT INTO BillsUserInfo(id,name) VALUES(1,'拾光用户')")
-        }
         exec("CREATE INDEX IF NOT EXISTS idx_bb_uid ON BillsBook(uid)")
         exec("CREATE INDEX IF NOT EXISTS idx_bi_uid ON BillsBookItem(uid)")
         exec("CREATE INDEX IF NOT EXISTS idx_acc_uid ON Accounts(uid)")
     }
 
-    private func hasColumn(_ table: String, _ col: String) -> Bool {
-        query("PRAGMA table_info(\(table))").contains { ($0[1] as? String) == col }
+    /// v5→v6 迁移：旧库整体换成新模型；本地只是缓存，登录后由云同步灌入真实数据（对照 Android onUpgrade a<6）
+    private func migrateBackfill() {
+        let accOld = hasColumn("Accounts", "group_code") == false && hasColumn("Accounts", "kind")
+        let catOld = hasColumn("Category", "stat_role") == false
+        if accOld || catOld {
+            for t in ["BillsBook", "BillsBookItem", "Category", "Accounts", "book_category_budget", "BillsUserInfo", "Flash"] {
+                exec("DROP TABLE IF EXISTS \(t)")
+            }
+            createTables()
+            invalidateRoles()
+        }
+        if query("SELECT id FROM BillsUserInfo WHERE id=1").isEmpty {
+            exec("INSERT INTO BillsUserInfo(id,name) VALUES(1,'拾光用户')")
+        }
     }
 
-    /// 同步列回填（存量数据 uid 用可读前缀+本地 id，幂等）
-    private func migrateBackfill() {
-        // v5：常用分类池（对照 Android onUpgrade a<5）。老库补列，默认全部进常用。
-        if !hasColumn("Category", "common") {
-            exec("ALTER TABLE Category ADD COLUMN common INTEGER DEFAULT 1")
+    /// 全新安装/迁移后的默认脚手架（uid 与服务端注册默认值一致，dirty=0，首次同步由服务端数据覆盖）
+    private func seedIfEmpty() {
+        if query("SELECT id FROM BillsBook LIMIT 1").isEmpty {
+            exec("INSERT INTO BillsBook(uid,name,icon,kind,theme,sort,dirty) VALUES('bk_default','日常账本','📒','daily',0,0,0)")
         }
-        exec("UPDATE BillsBook SET uid='b'||id WHERE uid=''")
-        exec("UPDATE BillsBookItem SET uid='r'||id WHERE uid=''")
-        exec("UPDATE Accounts SET uid='a'||id WHERE uid=''")
-        exec("UPDATE Category SET uid=id WHERE uid=''")
-        // 全部标脏（iOS 首次接入云同步，存量数据从未上过云）
-        exec("UPDATE BillsBook SET dirty=1 WHERE dirty=1 AND updated_at=0")
-        exec("UPDATE BillsBookItem SET dirty=1 WHERE dirty=1 AND updated_at=0")
-        exec("UPDATE Category SET dirty=1 WHERE dirty=1 AND updated_at=0")
-        exec("UPDATE Accounts SET dirty=1 WHERE dirty=1 AND updated_at=0")
+        if query("SELECT id FROM Accounts LIMIT 1").isEmpty {
+            exec("INSERT INTO Accounts(uid,name,icon,group_code,value_mode,ref_book_uids,value,show_in_assets,in_summary,sort,dirty) VALUES('acc_default','现金','💵','fund','ledger','bk_default',0,1,1,0,0)")
+        }
+        if query("SELECT id FROM Category LIMIT 1").isEmpty {
+            seedCats("expense", ["三餐外卖|🍜|#ff8a5b","零食水果|🍎|#f7b731","交通|🚌|#5b8cff","购物|🛍️|#ff6b9d","居住|🏠|#8a6bff",
+                                 "娱乐|🎮|#f7b731","医疗|💊|#26c6da","教育|📚|#3aa76d","人情|🎁|#e17055","通讯|📱|#54a0ff","其他|📦|#a4b0be"])
+            seedCats("income", ["工资|💰|#12b886","奖金|🏆|#f7b731","理财|📈|#5b8cff","兼职|💼|#8a6bff",
+                                "红包|🧧|#ff6b6b","报销|🧾|#26c6da","其他|📦|#a4b0be"])
+        }
+        loadRoles()
+    }
+    private func seedCats(_ type: String, _ arr: [String]) {
+        for (i, item) in arr.enumerated() {
+            let p = item.components(separatedBy: "|")
+            let id = "\(type.prefix(1))d\(i + 1)"
+            exec("INSERT OR IGNORE INTO Category(id,type,name,icon,color,sort,common,stat_role,uid,updated_at,deleted,dirty) VALUES(?,?,?,?,?,?,?,?,?,0,0,0)",
+                 [id, type, p[0], p.count > 1 ? p[1] : "", p.count > 2 ? p[2] : "#cccccc", i, 1, "real", id])
+        }
+    }
+
+    // MARK: 统计角色缓存（isAssetMove / statRole 用）
+
+    private var roles: [String: String]? = nil
+    private func loadRoles() {
+        var m: [String: String] = [:]
+        for r in query("SELECT id,stat_role FROM Category") { m[s(r, 0)] = s(r, 1).isEmpty ? "real" : s(r, 1) }
+        roles = m
+    }
+    func invalidateRoles() { roles = nil }
+    func repairData() { if roles == nil { loadRoles() } }
+    func statRole(_ catId: String) -> String {
+        if roles == nil { loadRoles() }
+        return roles?[catId] ?? "real"
     }
 
     // MARK: 更新并打脏标
 
     private func touch(_ table: String, _ id: Int64, _ sets: [String: Any]) {
-        var sets2 = sets
-        sets2["updated_at"] = Db.now()
-        sets2["dirty"] = 1
-        let keys = sets2.keys.map { "\($0)=?" }.joined(separator: ",")
-        var args: [Any] = sets2.values.map { $0 }
+        var s2 = sets
+        s2["updated_at"] = Db.now()
+        s2["dirty"] = 1
+        let keys = s2.keys.map { "\($0)=?" }.joined(separator: ",")
+        var args: [Any] = s2.values.map { $0 }
         args.append(id)
         exec("UPDATE \(table) SET \(keys) WHERE id=?", args)
     }
     private func touchCat(_ id: String, _ sets: [String: Any]) {
-        var sets2 = sets
-        sets2["updated_at"] = Db.now()
-        sets2["dirty"] = 1
-        let keys = sets2.keys.map { "\($0)=?" }.joined(separator: ",")
-        var args: [Any] = sets2.values.map { $0 }
+        var s2 = sets
+        s2["updated_at"] = Db.now()
+        s2["dirty"] = 1
+        let keys = s2.keys.map { "\($0)=?" }.joined(separator: ",")
+        var args: [Any] = s2.values.map { $0 }
         args.append(id)
         exec("UPDATE Category SET \(keys) WHERE id=?", args)
-    }
-
-    // MARK: 预置分类（与 Android 完全一致）
-
-    private let EXP_SEED = ["餐饮|🍜|#ff8a5b","交通|🚌|#5b8cff","购物|🛍️|#ff6b9d","居住|🏠|#8a6bff",
-                            "娱乐|🎮|#f7b731","医疗|💊|#26c6da","教育|📚|#3aa76d","人情|🎁|#e17055",
-                            "通讯|📱|#54a0ff","旅行|✈️|#00b894","宠物|🐾|#fdcb6e","其他|📦|#a4b0be"]
-    private let INC_SEED = ["工资|💰|#12b886","奖金|🏆|#f7b731","理财|📈|#5b8cff","兼职|💼|#8a6bff",
-                            "红包|🧧|#ff6b6b","报销|🧾|#26c6da","退款|↩️|#00b894","其他|📦|#a4b0be"]
-
-    func seedCatsIfEmpty() {
-        if catCount("expense") == 0 { seedCats("expense", EXP_SEED) }
-        if catCount("income") == 0 { seedCats("income", INC_SEED) }
-    }
-    private func seedCats(_ type: String, _ arr: [String]) {
-        for (i, item) in arr.enumerated() {
-            let p = item.components(separatedBy: "|")
-            let id = "\(type.prefix(1))\(i + 1)"
-            exec("INSERT OR REPLACE INTO Category(id,type,name,icon,color,sort,common,uid,updated_at,deleted,dirty) VALUES(?,?,?,?,?,?,?,?,0,0,0)",
-                 [id, type, p[0], p.count > 1 ? p[1] : "", p.count > 2 ? p[2] : "#cccccc", i, 1, id])
-        }
-    }
-
-    /// 账户为空时按现有账本推导初始账户（幂等，启动时调用）
-    func seedAccountsIfEmpty() {
-        if accCount() > 0 { return }
-        let bs = books()
-        let mainId = bs.isEmpty ? 1 : bs[0].id
-        _ = insAcc("现金", "💵", "book", mainId, 0, 0)
-        for b in bs where b.name.contains("存款") {
-            _ = insAcc(b.name, "🏦", "book", b.id, 0, Int(accCount()) + 1)
-        }
-        _ = insAcc("理财", "📈", "manual", 0, 0, 90)
-        _ = insAcc("房产", "🏠", "manual", 0, 0, 91)
-    }
-    private func insAcc(_ name: String, _ icon: String, _ kind: String, _ refBookId: Int64, _ value: Double, _ sort: Int) -> Int64 {
-        exec("INSERT INTO Accounts(name,icon,kind,refBookId,value,sort,uid,updated_at,deleted,dirty) VALUES(?,?,?,?,?,?,?,?,0,1)",
-             [name, icon, kind, refBookId, value, sort, Db.newUid(), Db.now()])
-        return lastId()
-    }
-    private func accCount() -> Int {
-        Int(query("SELECT COUNT(*) FROM Accounts").first?.first as? Int64 ?? 0)
-    }
-
-    // MARK: 资产账户
-
-    func accounts() -> [Acc] {
-        query("SELECT id,name,icon,kind,refBookId,value FROM Accounts WHERE deleted=0 ORDER BY sort,id").map {
-            Acc(id: l($0, 0), name: s($0, 1), icon: s($0, 2), kind: s($0, 3), refBookId: l($0, 4), value: d($0, 5), sort: 0)
-        }
-    }
-    func acc(_ id: Int64) -> Acc? { accounts().first { $0.id == id } }
-    func setAccountValue(_ id: Int64, _ v: Double) { touch("Accounts", id, ["value": v]) }
-    func setAccountBook(_ accId: Int64, _ bookId: Int64) { touch("Accounts", accId, ["refBookId": bookId]) }
-
-    /// 账本净流水（收入-支出，不含转账）
-    func bookNet(_ bookId: Int64) -> Double {
-        var sum = 0.0
-        for r in query("SELECT type,amount FROM BillsBookItem WHERE bookId=? AND type!='transfer' AND deleted=0", [bookId]) {
-            sum += (s(r, 0) == "income") ? d(r, 1) : -d(r, 1)
-        }
-        return sum
-    }
-    /// 转账净流入（转入-转出）
-    func transferNet(_ accId: Int64) -> Double {
-        var sum = 0.0
-        for r in query("SELECT accFrom,accTo,amount FROM BillsBookItem WHERE type='transfer' AND deleted=0") {
-            if l(r, 1) == accId { sum += d(r, 2) }
-            if l(r, 0) == accId { sum -= d(r, 2) }
-        }
-        return sum
-    }
-    /// 账户余额 = 手工初值/账本净流水 + 转账净流入
-    func accBalance(_ a: Acc) -> Double {
-        return (a.kind == "book" ? bookNet(a.refBookId) : a.value) + transferNet(a.id)
-    }
-
-    /// 记一笔转账：bookId=0 全局记录，catId 置空，方向记在 accFrom/accTo
-    @discardableResult
-    func addTransfer(_ from: Int64, _ to: Int64, _ amt: Double, _ date: String, _ note: String) -> Int64 {
-        exec("INSERT INTO BillsBookItem(bookId,type,catId,amount,date,note,created,accFrom,accTo,uid,updated_at,deleted,dirty) VALUES(0,'transfer','',?,?,?,?,?,?,?,? ,0,1)",
-             [amt, date, note, Db.now(), from, to, Db.newUid(), Db.now()])
-        return lastId()
-    }
-    private func rec(_ r: [Any?]) -> Rec {
-        Rec(id: l(r, 0), bookId: l(r, 1), type: s(r, 2), catId: s(r, 3), amount: d(r, 4), date: s(r, 5),
-            note: s(r, 6), accFrom: l(r, 7), accTo: l(r, 8))
-    }
-    /// 最近转账（跨账本全局）
-    func transfers(_ limit: Int) -> [Rec] {
-        query("SELECT id,bookId,type,catId,amount,date,note,accFrom,accTo FROM BillsBookItem WHERE type='transfer' AND deleted=0 ORDER BY date DESC,id DESC LIMIT \(limit)").map(rec)
-    }
-    /// 某账户相关的转账明细（转入+转出，从近到远）
-    func transfersOf(_ accId: Int64, _ limit: Int) -> [Rec] {
-        query("SELECT id,bookId,type,catId,amount,date,note,accFrom,accTo FROM BillsBookItem WHERE type='transfer' AND deleted=0 AND (accFrom=? OR accTo=?) ORDER BY date DESC,id DESC LIMIT \(limit)", [accId, accId]).map(rec)
-    }
-    /// 全部转账数（超过 limit 时资产页提示"还有更多"）
-    func transferCount() -> Int {
-        Int(query("SELECT COUNT(*) FROM BillsBookItem WHERE type='transfer' AND deleted=0").first?.first as? Int64 ?? 0)
     }
 
     // MARK: 账本
 
     func books() -> [Book] {
-        query("SELECT id,name,theme,budget FROM BillsBook WHERE deleted=0 ORDER BY id").map {
-            Book(id: l($0, 0), name: s($0, 1), theme: Int(l($0, 2)), budget: d($0, 3), uid: "", updatedAt: 0, deleted: false, dirty: false)
+        query("SELECT id,uid,name,icon,kind,theme,budget,sort FROM BillsBook WHERE deleted=0 ORDER BY sort,id").map {
+            Book(id: l($0, 0), uid: s($0, 1), name: s($0, 2), icon: s($0, 3), kind: s($0, 4),
+                 theme: Int(l($0, 5)), budget: d($0, 6), sort: Int(l($0, 7)))
         }
     }
     func book(_ id: Int64) -> Book? { books().first { $0.id == id } }
+    func idOfBook(uid: String) -> Int64 { books().first { $0.uid == uid }?.id ?? 0 }
+    /// 主账本：kind=daily，其次第一本
+    func mainBook() -> Book? { books().first { $0.kind == "daily" } ?? books().first }
     @discardableResult
     func addBook(_ name: String, _ theme: Int) -> Int64 {
-        exec("INSERT INTO BillsBook(name,theme,uid,updated_at,deleted,dirty) VALUES(?,?,?,? ,0,1)", [name, theme, Db.newUid(), Db.now()])
+        exec("INSERT INTO BillsBook(name,theme,uid,updated_at,dirty) VALUES(?,?,?,?,1)", [name, theme, Db.newUid(), Db.now()])
         return lastId()
     }
     func delBook(_ id: Int64) {
@@ -319,14 +286,138 @@ final class Db {
     func renameBook(_ id: Int64, _ n: String) { touch("BillsBook", id, ["name": n]) }
     func renameCat(_ id: String, _ n: String) { touchCat(id, ["name": n]) }
 
+    // MARK: 账户（全部数据驱动，不按名字猜）
+
+    func accounts() -> [Acc] {
+        query("SELECT id,uid,name,icon,group_code,value_mode,ref_book_uids,value,show_in_assets,in_summary,ref_asset_uid,note,sort FROM Accounts WHERE deleted=0 ORDER BY sort,id").map {
+            Acc(id: l($0, 0), uid: s($0, 1), name: s($0, 2), icon: s($0, 3),
+                groupCode: s($0, 4).isEmpty ? "fund" : s($0, 4),
+                valueMode: s($0, 5).isEmpty ? "manual" : s($0, 5),
+                refBookUids: s($0, 6), value: d($0, 7),
+                showInAssets: Int(l($0, 8)), inSummary: Int(l($0, 9)),
+                refAssetUid: s($0, 10), note: s($0, 11), sort: Int(l($0, 12)))
+        }
+    }
+    func acc(_ id: Int64) -> Acc? { accounts().first { $0.id == id } }
+    func accByUid(_ uid: String) -> Acc? { accounts().first { $0.uid == uid } }
+    /// 展示用资金账户：group=fund 且 show_in_assets=1
+    func visibleAccounts() -> [Acc] { accounts().filter { $0.showInAssets == 1 && $0.groupCode == "fund" } }
+    func accountsByGroup(_ group: String) -> [Acc] { accounts().filter { $0.groupCode == group } }
+    func setAccountValue(_ id: Int64, _ v: Double) { touch("Accounts", id, ["value": v]) }
+    func renameAccount(_ id: Int64, _ name: String) { touch("Accounts", id, ["name": name]) }
+    func setAccountIcon(_ id: Int64, _ icon: String) { touch("Accounts", id, ["icon": icon]) }
+    func delAccount(_ id: Int64) { touch("Accounts", id, ["deleted": 1]) }
+    /// 账户是否被流水或转账引用
+    func accountRefCount(_ id: Int64) -> Int {
+        Int(query("SELECT COUNT(*) FROM BillsBookItem WHERE deleted=0 AND (accFrom=? OR accTo=?)", [id, id]).first?.first as? Int64 ?? 0)
+    }
+    /// 新增账户：按 group_code 落到资金/固有资产/负债组，dirty=1 随同步上云
+    @discardableResult
+    func addAccount(_ name: String, _ icon: String, _ group: String, _ mode: String, _ refBookUids: String,
+                    _ value: Double, _ showInAssets: Int, _ inSummary: Int, _ note: String) -> Int64 {
+        let maxSort = Int(query("SELECT COALESCE(MAX(sort),0) FROM Accounts WHERE group_code=? AND deleted=0", [group]).first?.first as? Int64 ?? 0)
+        let uid = "acc_" + String(Db.newUid().prefix(12))
+        exec("INSERT INTO Accounts(uid,name,icon,group_code,value_mode,ref_book_uids,value,show_in_assets,in_summary,ref_asset_uid,note,sort,updated_at,deleted,dirty) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0,1)",
+             [uid, name.isEmpty ? "新账户" : name, icon.isEmpty ? "💵" : icon, group, mode, refBookUids, value, showInAssets, inSummary, "", note, maxSort + 1, Db.now()])
+        return lastId()
+    }
+    func setAccountBooks(_ accId: Int64, _ uids: [String]) {
+        let v = uids.filter { !$0.isEmpty }.joined(separator: ",")
+        touch("Accounts", accId, ["ref_book_uids": v])
+    }
+    func setAccountBook(_ accId: Int64, _ bookId: Int64) {   // 兼容旧调用：单选账本
+        let uid = bookId > 0 ? (book(bookId)?.uid ?? "") : ""
+        setAccountBooks(accId, uid.isEmpty ? [] : [uid])
+    }
+    /// 该账户汇总了哪些账本
+    func refBooks(_ a: Acc) -> [Book] {
+        guard !a.refBookUids.isEmpty else { return [] }
+        let refs = "," + a.refBookUids + ","
+        return books().filter { !$0.uid.isEmpty && refs.contains(",\($0.uid),") }
+    }
+    /// 主账本的汇总账户：fund + in_summary=1 + 汇总了该账本
+    func summaryAccount(_ bk: Book?) -> Acc? {
+        guard let bk = bk, !bk.uid.isEmpty else { return nil }
+        let key = ",\(bk.uid),"
+        return accounts().first { $0.groupCode == "fund" && $0.inSummary == 1 && ("," + $0.refBookUids + ",").contains(key) }
+    }
+
+    /// 账本净流水（收入-支出，不含转账；剔除 cash_internal 内部调拨）
+    func bookNet(_ bookId: Int64) -> Double {
+        var sum = 0.0
+        for r in query("SELECT type,amount,catId FROM BillsBookItem WHERE bookId=? AND type!='transfer' AND deleted=0", [bookId]) {
+            if statRole(s(r, 2)) == "cash_internal" { continue }
+            sum += (s(r, 0) == "income") ? d(r, 1) : -d(r, 1)
+        }
+        return sum
+    }
+    /// 账本内「内部往来性质」的收入合计（stat_role=cash_internal，如售房款；不含借款等 loan）——固定资产「已变现所得」口径
+    func bookProceeds(_ bookId: Int64) -> Double {
+        var sum = 0.0
+        for r in query("SELECT amount,catId FROM BillsBookItem WHERE bookId=? AND type='income' AND deleted=0", [bookId]) {
+            if statRole(s(r, 1)) == "cash_internal" { sum += d(r, 0) }
+        }
+        return sum
+    }
+    /// 账户余额：ledger 模式 = 所汇总账本净流水之和（固定资产 = 关联账本的售房款等 cash_internal 收入合计，即卖出所得）；
+    /// manual 模式 = 手工估值；再加转账净流入
+    func accBalance(_ a: Acc) -> Double {
+        var base = 0.0
+        if a.valueMode == "manual" {
+            base = a.value
+        } else {
+            let fixed = a.groupCode == "fixed"
+            for b in refBooks(a) { base += fixed ? bookProceeds(b.id) : bookNet(b.id) }
+        }
+        return base + transferNet(a.id)
+    }
+    /// 转账净流入（转入-转出）
+    func transferNet(_ accId: Int64) -> Double {
+        var sum = 0.0
+        for r in query("SELECT accFrom,accTo,amount FROM BillsBookItem WHERE type='transfer' AND deleted=0") {
+            if l(r, 1) == accId { sum += d(r, 2) }
+            if l(r, 0) == accId { sum -= d(r, 2) }
+        }
+        return sum
+    }
+    /// 某账户的借还流水（通过 accFrom/accTo 关联到债主账户），从近到远
+    func debtFlows(_ accId: Int64) -> [Rec] {
+        query("SELECT id,bookId,type,catId,amount,date,note,accFrom,accTo FROM BillsBookItem WHERE deleted=0 AND type!='transfer' AND (accFrom=? OR accTo=?) ORDER BY date DESC,id DESC", [accId, accId]).map(rec)
+    }
+
+    // MARK: 转账与流水
+
+    @discardableResult
+    func addTransfer(_ from: Int64, _ to: Int64, _ amt: Double, _ date: String, _ note: String) -> Int64 {
+        exec("INSERT INTO BillsBookItem(bookId,type,catId,amount,date,note,created,accFrom,accTo,uid,updated_at,deleted,dirty) VALUES(0,'transfer','',?,?,?,?,?,?,?,?,0,1)",
+             [amt, date, note, Db.now(), from, to, Db.newUid(), Db.now()])
+        return lastId()
+    }
+    private func rec(_ r: [Any?]) -> Rec {
+        Rec(id: l(r, 0), bookId: l(r, 1), type: s(r, 2), catId: s(r, 3), amount: d(r, 4), date: s(r, 5),
+            note: s(r, 6), accFrom: l(r, 7), accTo: l(r, 8))
+    }
+    func transfers(_ limit: Int) -> [Rec] {
+        query("SELECT id,bookId,type,catId,amount,date,note,accFrom,accTo FROM BillsBookItem WHERE type='transfer' AND deleted=0 ORDER BY date DESC,id DESC LIMIT \(limit)").map(rec)
+    }
+    func transfersOf(_ accId: Int64, _ limit: Int) -> [Rec] {
+        query("SELECT id,bookId,type,catId,amount,date,note,accFrom,accTo FROM BillsBookItem WHERE type='transfer' AND deleted=0 AND (accFrom=? OR accTo=?) ORDER BY date DESC,id DESC LIMIT \(limit)", [accId, accId]).map(rec)
+    }
+    func transferCount() -> Int {
+        Int(query("SELECT COUNT(*) FROM BillsBookItem WHERE type='transfer' AND deleted=0").first?.first as? Int64 ?? 0)
+    }
+
     // MARK: 账目
 
     func records(_ bookId: Int64) -> [Rec] {
         query("SELECT id,bookId,type,catId,amount,date,note,accFrom,accTo FROM BillsBookItem WHERE bookId=? AND deleted=0 ORDER BY date DESC,id DESC", [bookId]).map(rec)
     }
-    /// 全部账本记录（供同步与统计复用）
     func allRecords() -> [Rec] {
         query("SELECT id,bookId,type,catId,amount,date,note,accFrom,accTo FROM BillsBookItem WHERE deleted=0 ORDER BY date DESC,id DESC").map(rec)
+    }
+    /// 全部流水按时间从早到晚（账面资金汇总用）
+    func allRecordsAsc() -> [Rec] {
+        query("SELECT id,bookId,type,catId,amount,date,note,accFrom,accTo FROM BillsBookItem WHERE deleted=0 ORDER BY date ASC,id ASC").map(rec)
     }
     @discardableResult
     func addRec(_ r: Rec) -> Int64 {
@@ -343,25 +434,24 @@ final class Db {
         exec("DELETE FROM book_category_budget")
         exec("DELETE FROM Category")
         exec("DELETE FROM BillsBook")
-        exec("INSERT INTO BillsBook(name,theme) VALUES('日常账本',0)")
+        exec("DELETE FROM Accounts")
+        seedIfEmpty()
     }
 
     // MARK: 分类
 
     func cats(_ type: String) -> [Cat] {
-        query("SELECT id,name,icon,color,sort,common FROM Category WHERE type=? AND deleted=0 ORDER BY sort,id", [type]).map {
+        query("SELECT id,name,icon,color,sort,common,stat_role FROM Category WHERE type=? AND deleted=0 ORDER BY sort,id", [type]).map {
             Cat(id: s($0, 0), type: type, name: s($0, 1), icon: s($0, 2), color: s($0, 3),
-                sort: Int(l($0, 4)), common: Int(l($0, 5)))
+                sort: Int(l($0, 4)), common: Int(l($0, 5)), statRole: s($0, 6).isEmpty ? "real" : s($0, 6))
         }
     }
     func cat(_ type: String, _ id: String) -> Cat {
         if let c = cats(type).first(where: { $0.id == id }) { return c }
-        return Cat(id: id, type: type, name: "未分类", icon: "❓", color: "#cccccc", sort: 0, common: 1)
+        return Cat(id: id, type: type, name: "未分类", icon: "❓", color: "#cccccc", sort: 0, common: 1, statRole: "real")
     }
-    /// 常用分类开关：1=进记账页，0=仅存分类池备选（对照 Android setCatCommon）
     func setCatCommon(_ id: String, _ on: Bool) { touchCat(id, ["common": on ? 1 : 0]) }
     func setCatSort(_ id: String, _ sort: Int) { touchCat(id, ["sort": sort]) }
-    /// 保存分类拖拽排序：ids 为该类型下的全部分类 id，按新顺序
     func saveCatOrder(_ type: String, _ ids: [String]) {
         for (i, id) in ids.enumerated() { touchCat(id, ["sort": i]) }
     }
@@ -370,8 +460,8 @@ final class Db {
         let id = "c\(Int(Date().timeIntervalSince1970 * 1000))"
         let icon = icons.randomElement()!
         let color = String(format: "#%06X", Int.random(in: 0...0xFFFFFF))
-        exec("INSERT OR REPLACE INTO Category(id,type,name,icon,color,sort,common,uid,updated_at,deleted,dirty) VALUES(?,?,?,?,?,?,?,?,?,0,1)",
-             [id, type, name, icon, color, maxSort(type) + 1, 1, id, Db.now()])
+        exec("INSERT OR REPLACE INTO Category(id,type,name,icon,color,sort,common,stat_role,uid,updated_at,deleted,dirty) VALUES(?,?,?,?,?,?,?,?,?,?,0,1)",
+             [id, type, name, icon, color, maxSort(type) + 1, 1, "real", id, Db.now()])
         return id
     }
     private func maxSort(_ type: String) -> Int {
@@ -390,3 +480,5 @@ final class Db {
     }
     func setUserName(_ n: String) { exec("UPDATE BillsUserInfo SET name=? WHERE id=1", [n]) }
 }
+
+// 给 SyncManager 的行提取器开放静态入口（历史兼容，实际已在 Db 内定义）

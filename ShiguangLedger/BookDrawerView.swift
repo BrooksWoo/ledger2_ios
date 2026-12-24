@@ -127,7 +127,7 @@ struct BookDrawerView: View {
             close()
         } label: {
             HStack(spacing: 10) {
-                Text(b.name.isEmpty ? "📖" : String(b.name.prefix(1)))
+                Text(b.icon.isEmpty ? "📖" : b.icon)
                     .font(.system(size: 16, weight: .bold)).foregroundColor(.white)
                     .frame(width: 42, height: 42)
                     .background(Circle().fill(LinearGradient(colors: [c, c2],
@@ -221,7 +221,7 @@ struct BookDrawerView: View {
     func manageSheet(_ b: Book) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Text(b.name.isEmpty ? "📖" : String(b.name.prefix(1)))
+                Text(b.icon.isEmpty ? "📖" : b.icon)
                     .font(.system(size: 16, weight: .bold)).foregroundColor(.white)
                     .frame(width: 42, height: 42)
                     .background(Circle().fill(LinearGradient(colors: [Themes.color(b.theme), Themes.color2(b.theme)],
